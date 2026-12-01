@@ -250,7 +250,7 @@ returned by `GET /api/settings/public` for the UI:
 
 ## 9. Delivery plan
 
-One tracking issue with a sub-issue per step; each step is one or more PRs (WF-3). The app starts at `0.1.0`
+Tracked in agtdarkshadow04/agt_htf_operations_log#2, with a sub-issue per step and per addition; each is one or more PRs (WF-3). The app starts at `0.1.0`
 (VER-7) and releases `1.0.0` when it goes live.
 
 | Step | Contents | Depends on |
