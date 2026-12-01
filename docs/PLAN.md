@@ -21,7 +21,7 @@ operations logs. Today:
 - a **public feed** of published logs, with a page for each log;
 - **members** sign in (local account, or AGT account through AGT IAM) to **submit and edit** logs;
 - **Archivists** review, edit and publish them;
-- the app **publishes a CSV in exactly the ProcessedLogs format**, so the History App only needs its URL changed;
+- the app **publishes a CSV in exactly the ProcessedLogs format**, so whatever reads the sheet's CSV only needs its URL changed;
 - it **links to the AGT History App** throughout and presents it as the complete viewing experience;
 - it uses the **HTF logo and HTF accent colours** on the AGT layout (a recorded deviation, §8).
 
@@ -32,7 +32,10 @@ Decisions already taken with the maintainer:
 | CSV format | **ProcessedLogs**, reproduced byte for byte (§5) |
 | Who publishes | A member role, **Archivist** (e.g. the HTF Internal Records Division), and the Admin |
 | Images | **URLs and uploads**: URLs as today, plus PNG/JPEG/WebP/GIF uploads (SEC-9) |
-| Theme | **AGT layout, HTF accents**: AGT components and layout; HTF logo, brand name and accent colours |
+| Theme | **AGT layout, HTF accents**: AGT components and layout; HTF logo, brand name and a **teal** accent everywhere the AGT theme uses orange or red, with **red kept for errors and danger** and **magenta** used sparingly (§8) |
+| Edits to published logs | **Re-review**: the published text stays live, and in the CSV, until an Archivist accepts the edit |
+| History App | Its internals are out of scope: the app publishes the CSV exactly as the sheet does, and links to the History App |
+| HTF logo | `public/HtfLogo.png`, supplied by its copyright holder; README credit "HTF logo © AGTDarkShadow04, all rights reserved; used only in HTF apps" |
 
 ## 2. Identity (NAME-1, NAME-2, §2.1)
 
@@ -103,32 +106,41 @@ coordinates `XXXX:XXXX:XXXX:XXXX` hex when given; links and image URLs `http:`/`
 
 ## 5. The published CSV (the compatibility contract)
 
-`GET /api/published-logs.csv` (public, no auth) returns the same bytes the published ProcessedLogs tab returns
-today. A second path is not needed: the History App's maintainer replaces the Google URL with this one.
+`GET /api/published-logs.csv` (public, no auth) returns what the sheet's *Publish to web* CSV of ProcessedLogs
+returns today; consumers only change the URL. The app does not depend on how any consumer reads it.
 
-Format, taken from the uploaded sheet:
+The golden file is the real published CSV, committed unmodified as `tests/fixtures/sheet/ProcessedLogs.csv`
+(10,195 bytes, 16 published logs; `.gitattributes` keeps its bytes). Its exact format:
 
-1. **Row 1:** `Published reports are displayed here.` followed by empty cells.
-2. **Row 2, the header**, 30 columns, exactly (note the trailing space in `Significance `):
-   `Publish?, Admin Notes, Start Date, Significance , Region, System, Planet, Body Text (1500 characters max.),
-   Mentioned Traveller(s), End Date, Title (4-6 words), Galaxy, Event Type, Reporting Traveller, Galactic
-   Coordinates, Image 1, Image 2, Link 1, Link 2, Link 3, Link 4, Link 5, Image 1 Caption, Image 2 Caption,
-   Image 1 Credit, Image 2 Credit, Mentioned Civilization(s), Image 3, Image 3 Caption, Image 3 Credit`
-3. **One row per published log**, in submission order (the order `QUERY` keeps): `Publish?` is always `Y`;
-   **`Admin Notes` is always empty** (review notes are private; today they would leak if an admin filled them in on
-   a published row); dates as `DD-MMM-YYYY` with English month abbreviations (`01-Jun-2026`); an empty end date is
-   an empty cell; an uploaded image is its absolute URL on this app (`site.publicUrl` + `/uploads/<id>.<ext>`).
-4. RFC 4180 quoting, UTF-8. Line endings, the row-1 padding, any trailing empty columns and the
-   `Content-Type` are fixed by a **golden file**: the real published CSV downloaded from Google, committed to
-   `tests/fixtures/sheet/`, which the test compares byte for byte with the app's output for the same rows.
+| Aspect | Rule |
+| --- | --- |
+| Encoding | UTF-8, **no BOM** |
+| Row separator | **CRLF** between rows; **no line break after the last row** |
+| Line breaks inside a cell | **LF**, inside a quoted cell (body text paragraphs) |
+| Quoting | Minimal: a cell is quoted only when it contains `,`, `"`, CR or LF; `"` is doubled. Rewriting the parsed file this way reproduces it byte for byte |
+| Width | Every row has exactly **30 cells** |
+| Row 1 | `Published reports are displayed here.` and 29 empty cells |
+| Row 2, the header | Every cell starts with **one space** (`QUERY` joins two header rows): ` Publish?`, ` Admin Notes`, ` Start Date`, ` Significance ` (with a trailing space too), ` Region`, ` System`, ` Planet`, ` Body Text (1500 characters max.)`, ` Mentioned Traveller(s)`, ` End Date`, ` Title (4-6 words)`, ` Galaxy`, ` Event Type`, ` Reporting Traveller`, ` Galactic Coordinates`, ` Image 1`, ` Image 2`, ` Link 1` … ` Link 5`, ` Image 1 Caption`, ` Image 2 Caption`, ` Image 1 Credit`, ` Image 2 Credit`, ` Mentioned Civilization(s)`, ` Image 3`, ` Image 3 Caption`, ` Image 3 Credit` |
+| Data rows | One per published log, in **original submission order** (the order of ProcessingLogs, not by date: the 2021 and 2020 logs sit mid-file). A log keeps its place when it is edited, unpublished and published again |
+| `Publish?` | Always `Y` |
+| `Admin Notes` | **Always empty**: review notes are private. (In the sheet a note on a published row would be public) |
+| Dates | `DD-MMM-YYYY`, English month abbreviations (`01-Jun-2026`); an empty end date is an empty cell |
+| Values | Exactly as stored, including leading spaces from the sheet (` Linannaq Terminus`); the import keeps them. New input is trimmed |
+| Uploaded images | The absolute URL on this app: `site.publicUrl` + `/uploads/<id>.<ext>` |
 
-The CSV is generated from published logs on each request (it is small), with `Cache-Control` per SEC-3.
+Tests: `src/lib/processedLogsCsv.test.ts` writes the 16 logs parsed from the golden file and compares the result
+with its bytes; a server test imports the golden file through the sheet import and compares
+`GET /api/published-logs.csv` with it byte for byte. The response is `text/csv; charset=utf-8`, generated on each
+request from the published logs, with SEC-3 caching.
 
-Values are written as stored. Spreadsheet formula characters (`=`, `+`, `-`, `@`) are **not** neutralized,
-because the History App reads raw values; instead, validation refuses a title, name or caption that starts with `=`.
+Values are not neutralized against spreadsheet formulas (the sheet's CSV isn't, and consumers read raw values);
+validation refuses a title, name or caption that starts with `=`.
 
-Also offered, for future use: `GET /api/published-logs` (JSON, paginated, API-8), documented in OpenAPI, so the
-History App can move off CSV later without losing fields.
+Google's published CSV can be read by scripts on any website (it allows cross-origin reads); this app's CSV
+cannot, because the spec forbids CORS (SEC-6). That only matters to a consumer that fetches the CSV from a browser
+page, and would then be a deviation to decide.
+
+Also offered: `GET /api/published-logs` (JSON, paginated, API-8), documented in OpenAPI.
 
 ## 6. Features
 
@@ -150,8 +162,7 @@ History App can move off CSV later without losing fields.
    publishing (the sheet's "Report Text (Edited)" step). The queue count shows in the header for Archivists.
 5. **AGT History App promotion:** a header icon button and footer link; a banner on the feed ("See the complete HTF
    history, with the timeline and every AGT record, in the AGT History App"); a link on every log page. The URL is the
-   dashboard-editable setting `historyApp.url` (default `https://history.nms-agt.com`, CFG-6). Per-log deep links
-   only if the History App supports them (§10, open question 3).
+   dashboard-editable setting `historyApp.url` (default `https://history.nms-agt.com`, CFG-6).
 6. **Sheet import** (Admin, **Import** tab, as AGT Galactic Trivia #22): upload the CSV downloads of
    **ProcessingLogs** (and optionally **Form Responses 1** for the original timestamps); preview, then import in one
    transaction. `Y` rows become published, `N` rows `rejected` with their admin notes as the review note. A second
@@ -200,9 +211,8 @@ Atom feed; required once uploads exist), `historyApp.url` (editable), `uploads.m
 | Rule | What differs | Why |
 | --- | --- | --- |
 | NAME-2 | Repository `htf_operations_log` instead of `agt_htf_operations_log` | The repository exists under this name; everything else uses the NAME-2 forms |
-| UI-1, UI-5, UI-7, UI-16, §15 "one family" | `src/htf-theme.css`, imported right after `agt-base.css`, redefines only the accent tokens (`--agt-orange`, `--agt-red-orange`, `--agt-red`, `--line`, `--line-strong` and the root `color`) with HTF colours; the HTF logo (`public/HtfLogo.webp`, checked by SHA-256 like UI-15 assets) is the favicon and in the brand lockup with the brand name "Hyades Travellers Foundation"; the footer says "A subgroup of the Alliance of Galactic Travellers". Layout, components, fonts and the base stylesheet are unchanged; axe WCAG 2.2 AA checks every page with the new colours | HTF identity, agreed with the maintainer |
+| UI-1, UI-5, UI-7, UI-9, UI-16, §15 "one family" | **HTF theme.** `src/agt-base.css` stays an unmodified copy; `src/htf-theme.css`, imported right after it, (1) redefines the accent tokens: `--agt-orange` → teal `#4fd1c5` (text accent, links, focus; 10.6:1 on `--bg`), `--agt-red-orange` → dark teal `#0f766e` (primary buttons, scrollbar; white text 5.5:1), `--agt-red` → `#2dd4bf` (primary and selected borders), `--line`/`--line-strong` → the same teal at 0.22/0.55, and the root `color`; (2) overrides the base rules that hard-code red (`rgba(255, 5, 0, …)` hover and focus glows, selected tabs, the page gradients) with teal; (3) puts **red back** where it means danger: `.field [aria-invalid='true']`, `.error-note`, `.field-error`, `.admin-notice.danger` and danger buttons use `--htf-danger: #ff0500`. A new token `--htf-magenta: #e05aa8` (5.8:1) marks Major-significance badges and the History App banner, nothing else. The HTF logo `public/HtfLogo.png` (SHA-256 `451eaf5f…6561cb4`, checked by `server/test/assets.test.ts`) is the header logo, with a 64 px WebP favicon generated from it; the brand lockup reads "Hyades Travellers Foundation" / "Operations Log"; the footer says "A subgroup of the Alliance of Galactic Travellers". Layout, components and fonts are AGT's; `assets.test.ts` lists every overridden selector so a new spec version's base stylesheet is reviewed against them; axe WCAG 2.2 AA checks every page | HTF identity, agreed with the maintainer and the logo's copyright holder |
 | SEC-9 | (a) The Admin's sheet import accepts two CSV files (text checked, at most 1 MiB, parsed in memory and discarded), as AGT Galactic Trivia does. (b) Images on unpublished logs are visible to their author and to Archivists as well as the Admin | (a) bringing in the existing archive; (b) authors and reviewers must see what they review |
-| SEC-6 (only if needed) | `Access-Control-Allow-Origin` for `historyApp.url`'s origin on `GET /api/published-logs.csv` (and the JSON list) only, no credentials | Only if the History App fetches the CSV from the visitor's browser rather than its server (§10, question 2) |
 
 ## 9. Delivery plan
 
@@ -211,7 +221,7 @@ One tracking issue with a sub-issue per step; each step is one or more PRs (WF-3
 
 | Step | Contents | Depends on |
 | --- | --- | --- |
-| 0. Prerequisites | Registry PR on the spec repo (port 8083); HTF logo file, its permission to use and the accent colours; the golden CSV; answers to §10 | — |
+| 0. Prerequisites | Registry PR on the spec repo (port 8083). Done: the HTF logo, its permission, the colours and the golden CSV (in this PR) | — |
 | 1. Scaffold | The full AGT skeleton from the reference: config, first-run setup, Admin sessions, headers, rate limits, OpenAPI, logging and audit log, backup and restore, translations in all 10 locales, Docker, systemd, Caddy example, CI, README, AGENTS.md, CHANGELOG | 0 |
 | 2. HTF theme | `htf-theme.css`, logo, brand lockup, footer, deviation rows, axe checks | 1 |
 | 3. Members and AGT sign-in | §9.4 and §9.5, ported from AGT Galactic Trivia; roles Traveller and Archivist; display names | 1 |
@@ -222,20 +232,12 @@ One tracking issue with a sub-issue per step; each step is one or more PRs (WF-3
 | 8. Sheet import | The Import tab, preview, idempotent import, fixtures cut from the uploaded sheet | 4 |
 | 9. History App promotion | `historyApp.url`, banner, header/footer/log links | 4 |
 | 10. Additions | Search and filters, traveller/civilization pages, Atom feed, timeline, glyphs, statistics, duplicate notice, Admin Logs tab (each its own PR) | 4–6 |
-| 11. Cut-over and 1.0.0 | Release PR with TEST-6..TEST-9; deploy; import the sheet; compare both CSVs; switch the History App's URL; close the Google Form with a link to the app; keep the sheet read-only as an archive | all |
+| 11. Cut-over and 1.0.0 | Release PR with TEST-6..TEST-9; deploy; import the sheet; compare the app's CSV with the sheet's byte for byte; point consumers of the sheet's CSV URL at the app; close the Google Form with a link to the app; keep the sheet read-only as an archive | all |
 
 Every PR runs `npm run check`, and every UI change `npm run test:e2e` (TEST-6).
 
 ## 10. Open questions
 
-1. **Golden CSV.** Please download the published ProcessedLogs CSV from its published URL (not *File → Download*,
-   which can differ) and add it to the repository or this PR, so step 5 can match it byte for byte.
-2. **How the History App reads the CSV.** history.nms-agt.com could not be reached from the build environment. Does it
-   fetch the CSV in the visitor's browser (then this app needs the SEC-6 deviation in §8) or on its own server? Who
-   maintains it (Celab99?), and will they switch the URL?
-3. **History App deep links.** Can the History App open a specific record (e.g. by title or date)? If so, each log
-   page links straight to it.
-4. **HTF colours and logo.** The exact accent colours (hex) and the logo file, with confirmation that HTF allows its
-   use in the app.
-5. **Revisions after publishing.** The plan keeps the published text live until an Archivist accepts an edit. Should
-   small fixes by the author (typos) publish without review instead?
+None blocking. Decided with the maintainer: the CSV format (golden file in this PR), roles, images, the teal theme
+with red errors and sparing magenta, re-review of edits, and the logo and its credit. Raise new questions in the
+sub-issue they belong to.
