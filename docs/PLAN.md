@@ -36,7 +36,7 @@ Decisions already taken with the maintainer:
 | Edits to published logs | **Re-review**: the published text stays live, and in the CSV, until an Archivist accepts the edit |
 | History App | Its internals are out of scope: the app publishes the CSV exactly as the sheet does, and links to the History App |
 | HTF logo | `public/HtfLogo.png`, supplied by its copyright holder; README credit "HTF logo © AGTDarkShadow04, all rights reserved; used only in HTF apps" |
-| Repository name | `agtdarkshadow04/agt_htf_operations_log` (NAME-2): the maintainer renames it before step 1; GitHub redirects the old name |
+| Repository name | `agtdarkshadow04/agt_htf_operations_log` (NAME-2), renamed from `htf_operations_log`; GitHub redirects the old name |
 | Reporting Traveller | A Traveller's logs always carry their own Traveller name; Archivists and the Admin may set any name (filing on someone's behalf) |
 | Archivists' own logs | An Archivist may publish their own log or revision; the log's history records who did |
 | 1.0 scope | The core (§6.1) and every addition in §6.2 |
@@ -241,7 +241,7 @@ One tracking issue with a sub-issue per step; each step is one or more PRs (WF-3
 
 | Step | Contents | Depends on |
 | --- | --- | --- |
-| 0. Prerequisites | The maintainer renames the repository to `agt_htf_operations_log`; registry PR on the spec repo (port 8083). Done: the HTF logo, its permission, the colours and the golden CSV (in this PR) | — |
+| 0. Prerequisites | Registry PR on the spec repo (port 8083): agtdarkshadow04/agt_webapp_specification#90. Done: the repository rename; the HTF logo, its permission, the colours and the golden CSV (in this PR) | — |
 | 1. Scaffold | The full AGT skeleton from the reference: config, first-run setup, Admin sessions, headers, rate limits, OpenAPI, logging and audit log, backup and restore, translations in all 10 locales, Docker, systemd, Caddy example, CI, README, AGENTS.md, CHANGELOG | 0 |
 | 2. HTF theme | `htf-theme.css`, logo, brand lockup, footer, deviation rows, axe checks | 1 |
 | 3. Members and AGT sign-in | §9.4 and §9.5, ported from AGT Galactic Trivia; roles Traveller and Archivist; display names | 1 |
