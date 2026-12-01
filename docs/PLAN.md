@@ -36,6 +36,10 @@ Decisions already taken with the maintainer:
 | Edits to published logs | **Re-review**: the published text stays live, and in the CSV, until an Archivist accepts the edit |
 | History App | Its internals are out of scope: the app publishes the CSV exactly as the sheet does, and links to the History App |
 | HTF logo | `public/HtfLogo.png`, supplied by its copyright holder; README credit "HTF logo © AGTDarkShadow04, all rights reserved; used only in HTF apps" |
+| Repository name | `agtdarkshadow04/agt_htf_operations_log` (NAME-2): the maintainer renames it before step 1; GitHub redirects the old name |
+| Reporting Traveller | A Traveller's logs always carry their own Traveller name; Archivists and the Admin may set any name (filing on someone's behalf) |
+| Archivists' own logs | An Archivist may publish their own log or revision; the log's history records who did |
+| 1.0 scope | The core (§6.1) and every addition in §6.2 |
 
 ## 2. Identity (NAME-1, NAME-2, §2.1)
 
@@ -43,7 +47,7 @@ Decisions already taken with the maintainer:
 | --- | --- |
 | Slug | `htf-operations-log` (NAME-1: no `agt` prefix) |
 | Display name (`site.title` default) | `HTF Operations Log` |
-| Repository | `agtdarkshadow04/htf_operations_log` (**deviation from NAME-2**, which asks for `agt_htf_operations_log`; §8) |
+| Repository | `agtdarkshadow04/agt_htf_operations_log` (NAME-2), renamed from `htf_operations_log` |
 | npm package | `agt-htf-operations-log` |
 | Environment variables | `AGT_HTF_OPERATIONS_LOG_*` (setup password, IAM API key) |
 | Cookies | `agt_htf_operations_log_session`, `agt_htf_operations_log_member_session` |
@@ -64,8 +68,8 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 | Who | Can |
 | --- | --- |
 | Visitor | Read the public feed, log pages, traveller/civilization pages, the CSV and the Atom feed |
-| **Traveller** (member) | Everything a visitor can; write logs, keep drafts, submit them for review, edit their own logs until published, propose changes to their own published logs; upload images to their own logs |
-| **Archivist** (member) | Everything a Traveller can; see the review queue; edit any log; publish, request changes, reject, unpublish; write private review notes |
+| **Traveller** (member) | Everything a visitor can; write logs (always reported under their own Traveller name), keep drafts, submit them for review, edit their own logs until published, revise and resubmit rejected ones, propose changes to their own published logs; withdraw or delete their own logs before publication; upload images to their own logs |
+| **Archivist** (member) | Everything a Traveller can; set any Reporting Traveller; see the review queue; edit any log; publish (their own logs included), request changes, reject, unpublish, delete; write review notes |
 | **Admin** (AUTH-1) | The dashboard: members, settings, the sheet import, logs, backups. The Admin can also publish and unpublish from a **Logs** tab |
 
 - Roles are `Traveller < Archivist` in `src/lib/api.ts` with `roleAtLeast()` (MEM-1). Only the Admin creates local
@@ -74,19 +78,24 @@ supported; AGT sign-in is off by default (`iam.enabled`).
   (`READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2`, `ADMIN`), e.g. `SUBADMIN1` and up → `Archivist` (IAM-7).
 - No security levels (MEM-2): every published log is public.
 - No anonymous writes, so no ALTCHA (§11). The Google Form is closed at cut-over (§10).
-- A member has a **Traveller name** (`displayName`): the AGT Traveller Name for AGT members, set by the Admin for
-  local members. It pre-fills **Reporting Traveller** on new logs.
+- A member has a **Traveller name**: for AGT members their `username` (the AGT Traveller Name, MEM-6); for local
+  members a `display_name` the Admin sets (MEM-7 allows extra fields). It is the **Reporting Traveller** of a
+  Traveller's logs. Reporting Traveller is not the subject of a log: in the sheet, 9 of 16 published logs were
+  reported by AGTDarkShadow04 about other Travellers, who go in **Mentioned Traveller(s)**.
 - Deleting a member keeps their logs (the reporting traveller is text); the README says so (MEM-7).
 
 ## 4. Data model (SQLite, STRICT tables, DATA-6..DATA-9)
 
 | Table | Columns (besides `id`, `created_at`, `updated_at`) |
 | --- | --- |
-| `logs` | `status` (`draft`, `submitted`, `changes_requested`, `published`, `rejected`, `unpublished`), `author_id` (member, nullable for imported logs), `title`, `body`, `start_date`, `end_date` (`YYYY-MM-DD` text), `significance`, `event_type`, `galaxy`, `region`, `system`, `planet`, `coordinates`, `reporting_traveller`, `mentioned_travellers`, `mentioned_civilizations` (comma-separated text, as the CSV needs), `review_note` (private), `submitted_at`, `published_at`, `csv_position` (the order of the CSV row, §5), `legacy_timestamp` (the form's Timestamp for imported rows), `version` |
+| `logs` | `status` (`draft`, `submitted`, `changes_requested`, `published`, `rejected`, `unpublished`), `author_id` (member, nullable for imported logs), `title`, `body` (plain text with paragraphs, not Markdown: the CSV carries it raw), `start_date`, `end_date` (`YYYY-MM-DD` text), `significance`, `event_type`, `galaxy`, `region`, `system`, `planet`, `coordinates`, `planet_index` (0–15, optional, for portal glyphs only), `reporting_traveller`, `mentioned_travellers`, `mentioned_civilizations` (comma-separated text, exactly as the CSV needs), `sort_key` (integer, the CSV order, §5), `submitted_at`, `published_at`, `version` |
+| `log_events` | `log_id`, `actor` (member, Admin or import), `action` (`created`, `submitted`, `changes_requested`, `resubmitted`, `published`, `rejected`, `unpublished`, `revision_accepted`, …), `note`; a log's history, shown to its author and to Archivists. Replaces a single overwritten review-note column |
+| `log_names` | `log_id`, `kind` (`traveller` or `civilization`), `name`, `normalized_name`; derived from the comma-separated fields on every write, for traveller and civilization pages and filters |
+| `logs_fts` | FTS5 index over title, body, places and names |
 | `log_links` | `log_id`, `position` 1–5, `url` |
 | `log_images` | `log_id`, `position` 1–3, `url` **or** `upload_id`, `caption`, `credit` |
 | `uploads` | `owner_id`, `mime_type`, `size`, `sha256`, `width`, `height` (file at `data/uploads/<uuid>.<ext>`, DATA-9) |
-| `log_revisions` | A proposed change to a published log: the full edited log as JSON, `author_id`, `status` (`submitted`, `changes_requested`, `accepted`, `rejected`), `review_note`, `base_version` |
+| `log_revisions` | A proposed change to a published log: the full edited log as JSON, `author_id`, `status` (`submitted`, `changes_requested`, `accepted`, `rejected`), `base_version`. At most one open revision per log; a second edit updates it. Its notes go to `log_events` |
 | `members`, `member_sessions` | §9.4 / §9.5, plus `display_name` |
 | `settings`, `admin`, `sessions`, `app_secrets` | As in every AGT app |
 
@@ -100,8 +109,9 @@ Controlled values live once in `src/lib/` and are shared by the form, the server
 These are the History App's own lists (from the sheet's *AGT Import History format* tab), so they change only in code,
 together with the History App. Display labels are translated; the stored values stay English (they go into the CSV).
 
-Validation (`src/lib/validation.ts`, FE-6): title required, with a non-blocking notice outside 4–6 words; body
-required, at most 1,500 characters (the form's limit); start date required, end date not before it; galactic
+Validation (`src/lib/validation.ts`, FE-6): title required, with a non-blocking notice outside 4–6 words (9 of the 16
+published titles have 2–3 words, so it never blocks, and the import skips it); body required, at most 1,500
+characters counted as Unicode code points like the form (the longest published body has 734); start date required, end date not before it; galactic
 coordinates `XXXX:XXXX:XXXX:XXXX` hex when given; links and image URLs `http:`/`https:` only (SEC-13).
 
 ## 5. The published CSV (the compatibility contract)
@@ -121,7 +131,8 @@ The golden file is the real published CSV, committed unmodified as `tests/fixtur
 | Width | Every row has exactly **30 cells** |
 | Row 1 | `Published reports are displayed here.` and 29 empty cells |
 | Row 2, the header | Every cell starts with **one space** (`QUERY` joins two header rows): ` Publish?`, ` Admin Notes`, ` Start Date`, ` Significance ` (with a trailing space too), ` Region`, ` System`, ` Planet`, ` Body Text (1500 characters max.)`, ` Mentioned Traveller(s)`, ` End Date`, ` Title (4-6 words)`, ` Galaxy`, ` Event Type`, ` Reporting Traveller`, ` Galactic Coordinates`, ` Image 1`, ` Image 2`, ` Link 1` … ` Link 5`, ` Image 1 Caption`, ` Image 2 Caption`, ` Image 1 Credit`, ` Image 2 Credit`, ` Mentioned Civilization(s)`, ` Image 3`, ` Image 3 Caption`, ` Image 3 Credit` |
-| Data rows | One per published log, in **original submission order** (the order of ProcessingLogs, not by date: the 2021 and 2020 logs sit mid-file). A log keeps its place when it is edited, unpublished and published again |
+| Data rows | One per published log, in **original submission order** (the order of ProcessingLogs, not by date: the 2021 and 2020 logs sit mid-file), by `sort_key`: the import numbers rows in file order; a new log gets the next number at its first submission. A log keeps its place when it is edited, unpublished and published again |
+| No published logs | Row 1 and the header only, still without a final line break |
 | `Publish?` | Always `Y` |
 | `Admin Notes` | **Always empty**: review notes are private. (In the sheet a note on a published row would be public) |
 | Dates | `DD-MMM-YYYY`, English month abbreviations (`01-Jun-2026`); an empty end date is an empty cell |
@@ -129,7 +140,7 @@ The golden file is the real published CSV, committed unmodified as `tests/fixtur
 | Uploaded images | The absolute URL on this app: `site.publicUrl` + `/uploads/<id>.<ext>` |
 
 Tests: `src/lib/processedLogsCsv.test.ts` writes the 16 logs parsed from the golden file and compares the result
-with its bytes; a server test imports the golden file through the sheet import and compares
+with its bytes, and covers the empty CSV and cells with quotes, commas and line breaks; a server test imports the golden file through the sheet import and compares
 `GET /api/published-logs.csv` with it byte for byte. The response is `text/csv; charset=utf-8`, generated on each
 request from the published logs, with SEC-3 caching.
 
@@ -151,38 +162,47 @@ Also offered: `GET /api/published-logs` (JSON, paginated, API-8), documented in 
    traveller and an excerpt. Paginated (API-8). A History App banner at the top (6.1.5).
 2. **Log page** (`?log=<id>`, FE-4): full text, all images with captions and credits, links, mentioned travellers and
    civilizations (each a link to their page), dates with the **AGT stardate** (`year + 1716` `.DD.MM`, as the
-   sheet computes it), galactic coordinates, and **Open in the AGT History App**.
+   sheet computes it), galactic coordinates, and **Open in the AGT History App**. Its author and Archivists also see
+   its status and history (`log_events`).
 3. **Writing and editing** (`?page=write`, `?page=my-logs`): one form with a live preview of the log card, a
    character counter, autosaved server-side drafts, **Submit for review**. Own logs list with status, the
-   Archivist's note when changes are requested, edit, withdraw, delete a draft. Editing a published log creates a
+   Archivist's note when changes are requested, edit, withdraw, delete before publication, revise and resubmit a
+   rejected log. A **My logs** badge in the header counts logs waiting for the author (changes requested), because
+   the server sends no email or messages. Editing a published log creates a
    **revision**: the published text stays live until an Archivist accepts it. Every change carries `version`
    (`409 conflict` otherwise).
 4. **Review queue** (`?page=review`, Archivists): submitted logs and revisions, oldest first, with a side-by-side
-   diff for revisions; **Publish**, **Request changes** (note required), **Reject**, **Unpublish**, and edit before
-   publishing (the sheet's "Report Text (Edited)" step). The queue count shows in the header for Archivists.
+   diff for revisions; **Publish**, **Request changes** (note required), **Reject**, **Unpublish**, **Delete** (with a
+   confirmation), and edit before publishing (the sheet's "Report Text (Edited)" step). The queue count shows in the header for Archivists.
 5. **AGT History App promotion:** a header icon button and footer link; a banner on the feed ("See the complete HTF
    history, with the timeline and every AGT record, in the AGT History App"); a link on every log page. The URL is the
    dashboard-editable setting `historyApp.url` (default `https://history.nms-agt.com`, CFG-6).
 6. **Sheet import** (Admin, **Import** tab, as AGT Galactic Trivia #22): upload the CSV downloads of
-   **ProcessingLogs** (and optionally **Form Responses 1** for the original timestamps); preview, then import in one
-   transaction. `Y` rows become published, `N` rows `rejected` with their admin notes as the review note. A second
+   **ProcessingLogs**; preview, then import in one transaction. Rows keep the file's order (`sort_key`). `Y` rows
+   become published, `N` rows `rejected` with their admin notes as a `log_events` note. Values are kept as they are,
+   leading spaces included. A second
    import of the same file adds nothing. A deviation from SEC-9 (CSV uploads), §8.
 7. **Image uploads** (SEC-9): PNG/JPEG/WebP/GIF by magic bytes, 10 MB, at most 3 per log, served inline with
    `nosniff`. An image on an unpublished log is visible to its author, Archivists and the Admin only (a deviation:
-   SEC-9 says Admin only, §8). Unreferenced uploads are removed by a daily job.
+   SEC-9 says Admin only, §8). Unreferenced uploads are removed by a daily job that enters the operation lock's
+   activity (BAK-8); `uploads/` is part of every backup (DATA-10).
+8. **External images** (image URLs, mostly the NMS wiki) are rendered with `loading="lazy"`,
+   `referrerPolicy="no-referrer"` and a placeholder when they fail; the README says visitors' browsers load them
+   from their hosts (SEC-14).
+9. **Admin Logs tab**: every log in every status, publish and unpublish, delete, and a CSV preview, so the Admin can
+   run the archive without a member account.
 
-### 6.2 Suggested additions
+### 6.2 Additions (all in 1.0)
 
 | Feature | Why | Cost |
 | --- | --- | --- |
 | **Search and filters** on the feed: text (FTS5), event type, significance, galaxy/region/system, traveller, civilization, date range; all in the URL | The archive grows; finding "every Base log in Oimudumu" is the main reader need | Medium |
 | **Traveller and civilization pages** (`?traveller=`, `?civilization=`): every log that mentions or was reported by them | Gives each HTF Traveller a service record | Small |
 | **Timeline view** by year and stardate | A quick overview; the History App stays the full experience | Small |
-| **Portal glyphs** for a log's location (UI-14): from the galactic coordinates plus an optional planet index | Lets readers travel to the site in game | Small |
+| **Portal glyphs** for a log's location (UI-14): from the galactic coordinates plus the optional planet index (0 when not given) | Lets readers travel to the site in game | Small |
 | **Atom feed** (`/api/published-logs.atom`) | Discord bots and readers can follow new logs without the server sending anything (SEC-14 forbids webhooks) | Small |
 | **Statistics** page: logs per year, type, region and traveller | Useful for HTF Directorate reports | Small |
 | **Duplicate notice** when a new log has the same title or the same start date and system as another | Catches double submissions from the form era | Small |
-| **Admin Logs tab**: every log in every status, bulk publish/unpublish, CSV preview | The Admin can run things without a member account | Small |
 
 Not suggested: Discord or email notifications sent by the server (SEC-14 forbids outbound requests), comments
 (moderation load), anonymous submissions (would need ALTCHA and a moderation queue, §11).
@@ -201,7 +221,8 @@ systemd. New pieces:
 | `server/logs*.ts`, `server/review*.ts` | Log service, review workflow, revisions |
 | `server/uploads.ts` | Upload detection, storage, serving, clean-up |
 | `server/sheetImport.ts` | The import (ported from AGT Galactic Trivia) |
-| `src/htf-theme.css` | The HTF accent tokens (§8) |
+| `src/htf-theme.css` | The HTF theme (§8) |
+| `public/HtfLogo.png`, `public/HtfLogo-256.webp`, `public/favicon-64.webp` | The logo as supplied (456 KB, 1000 px), and the header and favicon sizes made from it once and committed, so the build needs no image library (STACK-1); `assets.test.ts` checks all three by SHA-256 |
 
 Config keys beyond the standard set (CFG-5): `site.publicUrl` (absolute URL used for upload links in the CSV and the
 Atom feed; required once uploads exist), `historyApp.url` (editable), `uploads.maxBytes`, `rateLimits.memberWrites`.
@@ -210,8 +231,7 @@ Atom feed; required once uploads exist), `historyApp.url` (editable), `uploads.m
 
 | Rule | What differs | Why |
 | --- | --- | --- |
-| NAME-2 | Repository `htf_operations_log` instead of `agt_htf_operations_log` | The repository exists under this name; everything else uses the NAME-2 forms |
-| UI-1, UI-5, UI-7, UI-9, UI-16, §15 "one family" | **HTF theme.** `src/agt-base.css` stays an unmodified copy; `src/htf-theme.css`, imported right after it, (1) redefines the accent tokens: `--agt-orange` → teal `#4fd1c5` (text accent, links, focus; 10.6:1 on `--bg`), `--agt-red-orange` → dark teal `#0f766e` (primary buttons, scrollbar; white text 5.5:1), `--agt-red` → `#2dd4bf` (primary and selected borders), `--line`/`--line-strong` → the same teal at 0.22/0.55, and the root `color`; (2) overrides the base rules that hard-code red (`rgba(255, 5, 0, …)` hover and focus glows, selected tabs, the page gradients) with teal; (3) puts **red back** where it means danger: `.field [aria-invalid='true']`, `.error-note`, `.field-error`, `.admin-notice.danger` and danger buttons use `--htf-danger: #ff0500`. A new token `--htf-magenta: #e05aa8` (5.8:1) marks Major-significance badges and the History App banner, nothing else. The HTF logo `public/HtfLogo.png` (SHA-256 `451eaf5f…6561cb4`, checked by `server/test/assets.test.ts`) is the header logo, with a 64 px WebP favicon generated from it; the brand lockup reads "Hyades Travellers Foundation" / "Operations Log"; the footer says "A subgroup of the Alliance of Galactic Travellers". Layout, components and fonts are AGT's; `assets.test.ts` lists every overridden selector so a new spec version's base stylesheet is reviewed against them; axe WCAG 2.2 AA checks every page | HTF identity, agreed with the maintainer and the logo's copyright holder |
+| UI-1, UI-5, UI-6, UI-7, UI-9, UI-16, §15 "one family" | **HTF theme.** `src/agt-base.css` stays an unmodified copy; `src/htf-theme.css`, imported right after it, (1) redefines the accent tokens: `--agt-orange` → teal `#4fd1c5` (text accent, links, focus; 10.6:1 on `--bg`), `--agt-red-orange` → dark teal `#0f766e` (primary buttons, scrollbar; white text 5.5:1), `--agt-red` → `#2dd4bf` (primary and selected borders), `--line`/`--line-strong` → the same teal at 0.22/0.55, and the root `color`; (2) overrides the base rules that hard-code red (`rgba(255, 5, 0, …)` hover and focus glows, selected tabs, the page gradients) with teal; (3) puts **red back** where it means danger: `.field [aria-invalid='true']`, `.error-note`, `.field-error`, `.admin-notice.danger` and danger buttons use `--htf-danger: #ff0500`. A new token `--htf-magenta: #e05aa8` (5.8:1) marks Major-significance badges and the History App banner, nothing else. The HTF logo (`public/HtfLogo.png`, SHA-256 `451eaf5f…6561cb4`, and its committed 256 px and 64 px WebP copies, all checked by `server/test/assets.test.ts`) is the header logo and the favicon; the brand lockup reads "Hyades Travellers Foundation" / "Operations Log"; the footer says "A subgroup of the Alliance of Galactic Travellers". Layout, components and fonts are AGT's; `assets.test.ts` lists every overridden selector so a new spec version's base stylesheet is reviewed against them; axe WCAG 2.2 AA checks every page | HTF identity, agreed with the maintainer and the logo's copyright holder |
 | SEC-9 | (a) The Admin's sheet import accepts two CSV files (text checked, at most 1 MiB, parsed in memory and discarded), as AGT Galactic Trivia does. (b) Images on unpublished logs are visible to their author and to Archivists as well as the Admin | (a) bringing in the existing archive; (b) authors and reviewers must see what they review |
 
 ## 9. Delivery plan
@@ -221,17 +241,17 @@ One tracking issue with a sub-issue per step; each step is one or more PRs (WF-3
 
 | Step | Contents | Depends on |
 | --- | --- | --- |
-| 0. Prerequisites | Registry PR on the spec repo (port 8083). Done: the HTF logo, its permission, the colours and the golden CSV (in this PR) | — |
+| 0. Prerequisites | The maintainer renames the repository to `agt_htf_operations_log`; registry PR on the spec repo (port 8083). Done: the HTF logo, its permission, the colours and the golden CSV (in this PR) | — |
 | 1. Scaffold | The full AGT skeleton from the reference: config, first-run setup, Admin sessions, headers, rate limits, OpenAPI, logging and audit log, backup and restore, translations in all 10 locales, Docker, systemd, Caddy example, CI, README, AGENTS.md, CHANGELOG | 0 |
 | 2. HTF theme | `htf-theme.css`, logo, brand lockup, footer, deviation rows, axe checks | 1 |
 | 3. Members and AGT sign-in | §9.4 and §9.5, ported from AGT Galactic Trivia; roles Traveller and Archivist; display names | 1 |
 | 4. Logs and the public feed | Schema, controlled values, public reads, feed and log page, stardates | 1 |
 | 5. The CSV | `GET /api/published-logs.csv` and the golden-file test; the JSON list | 4 |
-| 6. Writing and review | Drafts, submit, the review queue, revisions with diff, versions, audit summaries | 3, 4 |
+| 6. Writing and review | Drafts, submit, the review queue, revisions with diff, `log_events` history, the My logs badge, delete, versions, audit summaries, the Admin Logs tab | 3, 4 |
 | 7. Images | Uploads, serving, visibility, clean-up, backup of `uploads/` | 6 |
 | 8. Sheet import | The Import tab, preview, idempotent import, fixtures cut from the uploaded sheet | 4 |
 | 9. History App promotion | `historyApp.url`, banner, header/footer/log links | 4 |
-| 10. Additions | Search and filters, traveller/civilization pages, Atom feed, timeline, glyphs, statistics, duplicate notice, Admin Logs tab (each its own PR) | 4–6 |
+| 10. Additions | Search and filters, traveller/civilization pages, Atom feed, timeline, glyphs, statistics, duplicate notice (each its own PR) | 4–6 |
 | 11. Cut-over and 1.0.0 | Release PR with TEST-6..TEST-9; deploy; import the sheet; compare the app's CSV with the sheet's byte for byte; point consumers of the sheet's CSV URL at the app; close the Google Form with a link to the app; keep the sheet read-only as an archive | all |
 
 Every PR runs `npm run check`, and every UI change `npm run test:e2e` (TEST-6).
@@ -239,5 +259,6 @@ Every PR runs `npm run check`, and every UI change `npm run test:e2e` (TEST-6).
 ## 10. Open questions
 
 None blocking. Decided with the maintainer: the CSV format (golden file in this PR), roles, images, the teal theme
-with red errors and sparing magenta, re-review of edits, and the logo and its credit. Raise new questions in the
+with red errors and sparing magenta, re-review of edits, the logo and its credit, the repository name, who sets the
+Reporting Traveller, Archivists publishing their own logs, and the 1.0 scope. Raise new questions in the
 sub-issue they belong to.
