@@ -1,2 +1,5 @@
-* text=auto
+# Files checked by SHA-256 are kept byte for byte (SPEC-2, UI-15, the golden CSV).
+docs/agt-webapp-spec.md -text
+src/agt-base.css -text
+public/** -text
 tests/fixtures/sheet/*.csv -text

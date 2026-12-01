@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to HTF Operations Log are documented in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
+[AGT Web Application Specification](docs/agt-webapp-spec.md).
+
+## [0.1.0] - Unreleased
+
+### Added
+
+- **The app's skeleton** ([#4](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/4)), following the
+  AGT Web Application Specification 7.0.1 and built from its reference implementation, AGT Event Calendar 3.1.0:
+  - **Server:** Fastify 5 with a SQLite database (`better-sqlite3`), migrations at startup, the security headers,
+    rate limits and an OpenAPI 3.1 document at `/api/openapi.json`.
+  - **First run and the Admin:** setup with `AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD`, sign-in, sessions and the
+    password change.
+  - **Admin dashboard** (`/admin`): **Settings**, **Server log**, **Audit log**, **Backup & restore** and **Account**
+    tabs.
+  - **Settings:** `site.title`, `site.supportUrl`, `site.historyAppUrl` (the AGT History App, default
+    `https://history.nms-agt.com`), `site.maintainerName` and `site.maintainerUrl` (the footer's "Maintained by"
+    credit, default HTF Internal Records Division), the backup limits and log retention.
+  - **Public page** (`/`): the page chrome, display settings (language, time zone, text size) in all 10 locales,
+    and links to the AGT History App and the maintainer.
+  - **Deployment:** Docker Compose (service `htf-operations-log`, port 8083 on loopback, volume
+    `htf-operations-log-data`) or a systemd service (`deploy/agt-htf-operations-log.service`), with a Caddy example.

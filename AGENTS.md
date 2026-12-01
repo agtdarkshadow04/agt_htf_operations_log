@@ -1,0 +1,148 @@
+# Agent guide — HTF Operations Log
+
+HTF Operations Log is the archive of the Hyades Travellers Foundation's operations logs: a React 19 + Vite public
+UI (`index.html` → `src/`) and an admin dashboard (`admin.html` → `src/admin/`), both served, with the REST API under
+`/api/`, by a **Fastify 5** server (`server/`, Node.js 26, TypeScript). It replaces the HTF Google Form and Google
+Sheet: members will write logs, Archivists review and publish them, and the app publishes them as a CSV in exactly the
+sheet's ProcessedLogs format so the AGT History App keeps reading them. The full plan, with every decision taken with
+the maintainer, is [`docs/PLAN.md`](docs/PLAN.md); the work is tracked in #2, one sub-issue per step. This branch of
+work is at step 1 (#4): the skeleton, with no log, member or CSV code yet.
+
+**Database: SQLite** (`better-sqlite3`, DATA-2): a few HTF writers, one process, no need for PostgreSQL features.
+The server opens `storage.dataDir/storage.databaseFile` (default `data/agt-htf-operations-log.sqlite`) and applies
+the migrations at startup. Deployment: Docker Compose (service `htf-operations-log`, port 8083 on loopback, volume
+`htf-operations-log-data`) or a systemd service on Ubuntu/Debian (`deploy/agt-htf-operations-log.service`), with
+`deploy/Caddyfile.example` for TLS (README, Installation).
+
+This app follows the **[AGT Web Application Specification](docs/agt-webapp-spec.md) v7.0.1**
+(`agtdarkshadow04/agt_webapp_specification@v7.0.1`). Read it before changing architecture, API, security, UI or
+deployment. `docs/agt-webapp-spec.md` is a pinned copy of that tag: never edit it (SPEC-2; `server/test/assets.test.ts`
+checks the bundled assets, `.gitattributes` keeps the copy byte-identical). Propose rule changes as a PR to the spec
+repository (SPEC-4); move to a newer spec version in a PR of its own (SPEC-3). When the spec is silent, follow its
+reference implementation `agtdarkshadow04/agt_event_calendar` at the spec's Reference version (3.1.0, also SQLite),
+which this app was built from; members and AGT sign-in (#6) follow it too.
+
+## Branches
+
+- `main` is the default branch. Work on a feature branch and open a PR into `main`.
+
+## Commands
+
+Requires Node.js 26 and npm 11.20 or newer within npm 11 (`engines`, `engine-strict=true` in `.npmrc`). Install with
+`npm ci`.
+
+```bash
+npm run check       # lint + test + build — run this before every commit
+npm run lint        # tsc -b over the app, node and server projects (strict, no unused symbols; no ESLint)
+npm test            # test:client (src/lib/*.test.ts) + test:server (server/test/*.test.ts)
+npm run test:e2e    # build, then the Playwright browser tests in tests/e2e/ against the real server (needs Chromium)
+npm run build       # Vite build → dist/, server bundle → dist-server/index.mjs
+npm run dev:server  # build and run the server on 127.0.0.1:8083 (reads ./config.yaml if present; data in ./data/)
+npm run dev         # Vite dev server on :5173, proxies /api/ to :8083
+```
+
+Run a single test file:
+
+```bash
+npx esbuild server/test/backup.test.ts --bundle --platform=node --target=node26 --format=esm --packages=external --loader:.sql=text --outdir=.test-build/server --out-extension:.js=.mjs && node --test .test-build/server/backup.test.mjs
+npx playwright test tests/e2e/pages.spec.ts -g "name"   # one browser test file, or one test (after npm run build)
+```
+
+`npm run test:e2e` starts `node dist-server/index.mjs` itself on a fresh data directory with a test `config.yaml`
+(`playwright.config.ts`); it needs Chromium (`npx playwright install --with-deps chromium`, or
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` pointing at an installed one). CI (`.github/workflows/ci.yml`) runs `npm ci`, the
+install-script check (STACK-7) and `npm run check`, then `npm run test:e2e`, on pull requests and pushes to `main`.
+Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-9).
+
+## Where things live
+
+| Path | Purpose |
+| --- | --- |
+| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.0.1. Never edit |
+| `docs/PLAN.md` | The development plan: decisions, data model, the CSV contract, features, deviations to come, steps |
+| `CHANGELOG.md` | Release notes (Keep a Changelog 1.1.0), newest first; `server/test/version.test.ts` checks it against `package.json` |
+| `config.example.yaml` | Every `config.yaml` key, commented out, with its default (CFG-4; `server/test/config.test.ts` checks it) |
+| `server/index.ts` | Entry point and the only file that reads `process.env`: `AGT_HTF_OPERATIONS_LOG_CONFIG_FILE`, `_SETUP_PASSWORD`, `_STATIC_DIR`; opens the log store and the database, refuses to start on a bad config or a failed restore (SRV-8), listens, shuts down on SIGTERM/SIGINT |
+| `server/startup.ts` | Server log entries written at startup (version, migrations, config and setup-password warnings), the setup password check, the `restore-failed.json` check |
+| `server/config.ts` | `config.yaml`: its TypeBox schema (unknown keys are errors), defaults (port 8083), and `EDITABLE_SETTINGS` (CFG-6), including `site.historyAppUrl`, `site.maintainerName`, `site.maintainerUrl` |
+| `server/context.ts` | `AppContext` and the settings precedence: **config file > dashboard > default** (`settingStates()`, `setting()`, CFG-7) |
+| `server/app.ts` | `buildApp()`: security headers and CSP (SEC-1..SEC-3), rate limits, the error handler, the public routes (`/api/health`, `/api/settings/public`), setup and admin sign-in, the static UI |
+| `server/authentication.ts` | The one `onRequest` hook (AUTH-9): the Admin cookie `agt_htf_operations_log_session` on `/api/admin/*`, the CSRF header on every admin write |
+| `server/adminRoutes.ts`, `server/logRoutes.ts` | Admin API: session, logout, password, settings, backup and restore; the log routes (`/api/admin/logs/*`), which never edit or delete audit entries |
+| `server/session.ts`, `server/passwords.ts` | Cookie sessions and the recovery session (BAK-11); scrypt hashes and the stored-hash check (AUTH-2) |
+| `server/schemas.ts`, `server/openapi.ts` | TypeBox schemas of every route and `@fastify/swagger` (`/api/openapi.json`, API-10..API-13) |
+| `server/db.ts`, `server/migrations/*.sql` | Numbered plain-SQL migrations (`MIGRATIONS`, `EXPECTED_TABLES`), version in `PRAGMA user_version` |
+| `server/repository.ts` | All SQL of the main database (SRV-4): settings, the Admin, sessions, `app_secrets` |
+| `server/dataWrite.ts` | The operation lock (`idle`/`backup`/`restore`/`restore_failed`), `withDataWrite()`, `assertDataWrite()`, `503 maintenance`, the job runner (BAK-8) |
+| `server/backup.ts`, `server/zip.ts` | Backup and restore (§12): the archive, its checks, the pre-restore backup, swap, rollback and `restore-failed.json`; the only ZIP reader and writer (SEC-10) |
+| `server/logs.ts`, `server/audit.ts`, `server/migrations/logs/*.sql` | The log store (§13): server log and audit log, pino logger, retention, exports, the IP hash; the one `onResponse` audit hook |
+| `server/test/` | `node:test` + Fastify `inject()`; `helpers.ts` has `createTestServer()`, `setupAdmin()`, `multipart()`, `makeZip()` |
+| `src/App.tsx` | The public page: UI-7 chrome, the History App links, the maintainer credit in the footer, the settings dialog |
+| `src/translations.ts`, `src/admin/i18n.ts` | Public and admin strings for all 10 locales (I18N-1..I18N-3); brand names in `COMMON_TRANSLATIONS` |
+| `src/lib/` | Code shared with the server where it needs it: `api.ts` (API types), `client.ts` (`apiRequest()`, FE-2), `errors.ts` (error and field codes, `errorText()`), `validation.ts` (shared validators), `settings.ts` (the `agt_htf_operations_log_settings` `localStorage` object), `maintenance.ts` (FE-5), `logs.ts` |
+| `src/components/` | `SettingsModal.tsx`, `MaintenanceNotice.tsx`, `Icons.tsx` (FE-7), `useDialog.ts` (A11Y-2) |
+| `src/admin/` | Admin dashboard: `AdminApp.tsx` (setup, sign-in, tabs: Settings, Server log, Audit log, Backup & restore, Account), the panels, `admin.css` |
+| `src/agt-base.css`, `src/styles.css` | The AGT base stylesheet, copied unmodified (UI-16), and the app's own rules |
+| `public/` | The AGT logo, the HTF logo (`HtfLogo.png`, the HTF theme's, #5), the fonts and their licence files (UI-15) |
+| `tests/fixtures/sheet/ProcessedLogs.csv` | The sheet's published CSV: the golden file the app's CSV must match byte for byte (#8). Never edit; `.gitattributes` keeps its bytes |
+| `tests/e2e/`, `playwright.config.ts` | Browser tests (TEST-6): `setup.e2e.ts` runs first-run setup; `fixtures.ts` fails a test on any console error or CSP violation |
+| `Dockerfile`, `docker-compose.yml`, `.env.example`, `deploy/` | DEP-1 image, DEP-2 Compose stack, the secrets template (DEP-4), the systemd unit (DEP-7) and the Caddy example (DEP-10) |
+
+## Conventions and gotchas
+
+- **Versioning (§21):** the app is pre-1.0 (VER-7): a change that VER-3 calls major bumps the minor version, everything
+  else the patch version. Each PR sets `package.json` with `npm version X.Y.Z --no-git-tag-version` relative to the
+  last released tag and adds its entries under `## [X.Y.Z] - Unreleased` in `CHANGELOG.md`; if `main` already
+  carries an unreleased version at that level or higher, keep it (VER-8). Docs-only, test-only, CI and `AGENTS.md`
+  changes need no bump (VER-6). Create tags and GitHub Releases only when the maintainer asks (VER-12).
+- **Spec work:** cite rule IDs in commits and PRs (WF-2). One concern per PR (WF-3); each sub-issue of #2 is one or
+  more PRs of its own. When a PR adds a deviation, add its row below in the same PR.
+- **Server structure (SRV-1..SRV-3):** only `server/index.ts` reads `process.env`; a new variable must be in the CFG-2
+  set (`AGT_HTF_OPERATIONS_LOG_*`). Everything else gets what it needs from the `AppContext` passed to `buildApp()`.
+- **API routes:** every `/api/` route declares `config: { writesData }` (registration throws otherwise), TypeBox
+  schemas (`params`, `querystring`, `body`, every success response and `default` via `errorResponses`), an
+  `operationId`, `tags`, a `summary` and `security` (`SECURITY.*`). Response schemas list every field: the serializer
+  drops undeclared ones, which also keeps public responses public (API-3). `server/test/openapi.test.ts` fails if a
+  route is incomplete or its security is wrong. Multipart bodies are documented with `config.multipartBody`.
+- **Errors (API-6, I18N-6):** throw `HttpError` with a snake_case code listed in `ERROR_CODES` / `ADMIN_ERROR_CODES`
+  (`src/lib/errors.ts`) and field errors built with `fieldError()`. Every code needs an `error.<code>` / `field.<code>`
+  string in all 10 locales. The UI shows errors only through `errorText()` / `fieldErrorText()` (admin:
+  `errorMessage()` / `fieldMessage()`), never the English `message`.
+- **Data writes (BAK-8):** `writesData: true` means the route changes the main database or `uploads/`; session rows and
+  the log store are not data. Every writing function in `server/repository.ts` calls `assertDataWrite()` and throws
+  outside `withDataWrite()`. Startup and restore write as the operation owner (`asOperationOwner()`).
+- **Schema changes:** add `server/migrations/NNNN_<snake_case>.sql` (STRICT tables, `TEXT` UUIDv4 IDs from
+  `crypto.randomUUID()`, ISO 8601 UTC times, `created_at`/`updated_at`; DATA-6..DATA-8), append it to `MIGRATIONS` and
+  new tables to `EXPECTED_TABLES` in `server/db.ts`. Never edit a migration once it is on `main` in a release.
+- **Configuration:** non-secret settings live in `config.yaml` (documented, commented out, in `config.example.yaml`);
+  a dashboard-editable setting is an `EDITABLE_SETTINGS` entry plus its `config.yaml` key. Anything that writes the
+  `settings` table must refuse or skip keys `config.yaml` defines (CFG-8).
+- **Logging (§13):** user actions go to the audit log only, through `setAudit(request, { targetType, targetId,
+  details })`; `details` hold names, changed field names and counts, never passwords, bodies or failed values.
+  Server-caused entries use `app.log` with a `source`. Never `console.*` in the server.
+- **Security:** never widen the CSP, never add CORS (SEC-6), never use `dangerouslySetInnerHTML` (SEC-11), no
+  outbound requests from the server and no CDN assets (SEC-14). Links from settings or content are shown only as
+  absolute `http:`/`https:` URLs with `rel="noopener noreferrer"` (SEC-13, `safeHttpUrl()`).
+- **Frontend (§14–§16):** no router, no state library (STACK-2), no CSS framework (STACK-3). Call the API only through
+  `apiRequest()`; every dialog uses `useDialog()` (A11Y-2); `localStorage` only through `src/lib/settings.ts`. CSS adds
+  to `src/agt-base.css` and never edits it or redefines its tokens (UI-16) until the HTF theme's deviation (#5).
+- **Translations (§17):** every string the UI shows comes from `src/translations.ts` or `src/admin/i18n.ts`, in all 10
+  locales, with the same `{{placeholders}}`; `src/lib/translations.test.ts` and `adminTranslations.test.ts` fail on a
+  missing key. Log content and setting values (names, titles) stay as entered.
+- **The published CSV (#8):** it must reproduce `tests/fixtures/sheet/ProcessedLogs.csv` byte for byte; `docs/PLAN.md`
+  §5 lists every rule (CRLF rows, LF in cells, minimal quoting, no BOM, no final line break, space-prefixed headers).
+- **Tests:** server tests in `server/test/*.test.ts`, client tests next to their file in `src/lib/`, both `node:test`
+  with `node:assert/strict`, read repository files by paths relative to the repository root. UI behaviour is tested in
+  the browser (`tests/e2e/`, one worker, axe WCAG 2.2 AA, every UI-12 width). A UI change runs `npm run test:e2e`.
+  Never skip or weaken a test to make a change pass (TEST-5).
+- **Dependencies:** a new runtime dependency needs a reason in the PR (STACK-1). Every dependency with an install script
+  needs an `allowScripts` decision (`npm install-scripts approve|deny <pkg>`, STACK-7); `esbuild` and `better-sqlite3`
+  are approved.
+- Update `README.md` when a change affects setup, configuration or user-visible behaviour.
+- Commit subjects are short and imperative, with `Refs #<issue>` in the body when working from an issue.
+
+## Deviations from the AGT web app spec
+
+None yet. `docs/PLAN.md` §8 lists the ones later steps add, each in the PR that adds it: the HTF theme (UI-1, UI-5,
+UI-6, UI-7, UI-9, UI-16; #5) and SEC-9 (the sheet import's CSV files, #11, and images of unpublished logs visible to
+their author and Archivists, #10).
