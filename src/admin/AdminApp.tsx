@@ -223,7 +223,7 @@ export function AdminApp() {
       <div className="admin-shell">
         <header className="admin-header">
           <div className="brand-lockup">
-            <img className="agt-emblem" src="/AgtOfficialLogo.webp" alt="" aria-hidden="true" />
+            <img className="brand-emblem" src="/HtfLogo-256.webp" alt="" aria-hidden="true" />
             <h1>{t.title}</h1>
             {phase.kind === 'dashboard' && (
               <span className="admin-version">{formatTranslation(t.appVersion, { version: phase.version })}</span>

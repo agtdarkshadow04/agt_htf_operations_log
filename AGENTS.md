@@ -6,7 +6,7 @@ UI (`index.html` → `src/`) and an admin dashboard (`admin.html` → `src/admin
 Sheet: members will write logs, Archivists review and publish them, and the app publishes them as a CSV in exactly the
 sheet's ProcessedLogs format so the AGT History App keeps reading them. The full plan, with every decision taken with
 the maintainer, is [`docs/PLAN.md`](docs/PLAN.md); the work is tracked in #2, one sub-issue per step. This branch of
-work is at step 1 (#4): the skeleton, with no log, member or CSV code yet.
+work has the skeleton (#4) and the HTF theme (#5), with no log, member or CSV code yet.
 
 **Database: SQLite** (`better-sqlite3`, DATA-2): a few HTF writers, one process, no need for PostgreSQL features.
 The server opens `storage.dataDir/storage.databaseFile` (default `data/agt-htf-operations-log.sqlite`) and applies
@@ -82,8 +82,8 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
 | `src/lib/` | Code shared with the server where it needs it: `api.ts` (API types), `client.ts` (`apiRequest()`, FE-2), `errors.ts` (error and field codes, `errorText()`), `validation.ts` (shared validators), `settings.ts` (the `agt_htf_operations_log_settings` `localStorage` object), `maintenance.ts` (FE-5), `logs.ts` |
 | `src/components/` | `SettingsModal.tsx`, `MaintenanceNotice.tsx`, `Icons.tsx` (FE-7), `useDialog.ts` (A11Y-2) |
 | `src/admin/` | Admin dashboard: `AdminApp.tsx` (setup, sign-in, tabs: Settings, Server log, Audit log, Backup & restore, Account), the panels, `admin.css` |
-| `src/agt-base.css`, `src/styles.css` | The AGT base stylesheet, copied unmodified (UI-16), and the app's own rules |
-| `public/` | The AGT logo, the HTF logo (`HtfLogo.png`, the HTF theme's, #5), the fonts and their licence files (UI-15) |
+| `src/agt-base.css`, `src/htf-theme.css`, `src/styles.css` | The AGT base stylesheet, copied unmodified (UI-16); the HTF theme imported right after it (the deviation below); the app's own rules |
+| `public/` | The HTF logo (`HtfLogo.png` as supplied; `HtfLogo-256.webp` for the header and `favicon-64.webp`, made from it once), the AGT logo, the fonts and their licence files (UI-15); `server/test/assets.test.ts` checks them all by SHA-256 |
 | `tests/fixtures/sheet/ProcessedLogs.csv` | The sheet's published CSV: the golden file the app's CSV must match byte for byte (#8). Never edit; `.gitattributes` keeps its bytes |
 | `tests/e2e/`, `playwright.config.ts` | Browser tests (TEST-6): `setup.e2e.ts` runs first-run setup; `fixtures.ts` fails a test on any console error or CSP violation |
 | `Dockerfile`, `docker-compose.yml`, `.env.example`, `deploy/` | DEP-1 image, DEP-2 Compose stack, the secrets template (DEP-4), the systemd unit (DEP-7) and the Caddy example (DEP-10) |
@@ -124,8 +124,10 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
   outbound requests from the server and no CDN assets (SEC-14). Links from settings or content are shown only as
   absolute `http:`/`https:` URLs with `rel="noopener noreferrer"` (SEC-13, `safeHttpUrl()`).
 - **Frontend (§14–§16):** no router, no state library (STACK-2), no CSS framework (STACK-3). Call the API only through
-  `apiRequest()`; every dialog uses `useDialog()` (A11Y-2); `localStorage` only through `src/lib/settings.ts`. CSS adds
-  to `src/agt-base.css` and never edits it or redefines its tokens (UI-16) until the HTF theme's deviation (#5).
+  `apiRequest()`; every dialog uses `useDialog()` (A11Y-2); `localStorage` only through `src/lib/settings.ts`. Never edit
+  `src/agt-base.css`. Only `src/htf-theme.css` redefines its tokens and overrides its rules, and only those
+  `server/test/assets.test.ts` lists; app CSS uses the tokens (teal accents) and `--htf-danger` for anything that means
+  danger or an error, and `--htf-magenta` only where the plan says (the History App panel, Major badges).
 - **Translations (§17):** every string the UI shows comes from `src/translations.ts` or `src/admin/i18n.ts`, in all 10
   locales, with the same `{{placeholders}}`; `src/lib/translations.test.ts` and `adminTranslations.test.ts` fail on a
   missing key. Log content and setting values (names, titles) stay as entered.
@@ -143,6 +145,9 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
 
 ## Deviations from the AGT web app spec
 
-None yet. `docs/PLAN.md` §8 lists the ones later steps add, each in the PR that adds it: the HTF theme (UI-1, UI-5,
-UI-6, UI-7, UI-9, UI-16; #5) and SEC-9 (the sheet import's CSV files, #11, and images of unpublished logs visible to
-their author and Archivists, #10).
+| Rule | What differs | Why |
+| --- | --- | --- |
+| UI-1, UI-5, UI-6, UI-7, UI-9, UI-16, §15 "one family" | **HTF theme.** `src/agt-base.css` stays an unmodified copy; `src/htf-theme.css`, imported right after it, (1) redefines the accent tokens: `--agt-orange` → `#4fd1c5` (10.6:1 on `--bg`), `--agt-red-orange` → `#0f766e` (white text 5.5:1), `--agt-red` → `#2dd4bf`, `--line`/`--line-strong` → the same teal at 0.22/0.55, and the root `color`; (2) overrides the base rules that hard-code red or orange (hover and focus glows, field borders and labels, the page background), the selectors `server/test/assets.test.ts` lists; (3) keeps red for errors and danger (`--htf-danger`, used by invalid fields, `.admin-notice.danger` and the admin's danger badges, pills and buttons). `--htf-magenta: #e05aa8` (5.8:1) marks the History App panel and, later, Major-significance badges. The HTF logo replaces the AGT logo as the header logo and favicon; the brand lockup reads "Hyades Travellers Foundation" / "Operations Log"; the footer says "A subgroup of the Alliance of Galactic Travellers". Layout, components and fonts stay AGT's; axe WCAG 2.2 AA checks every page with these colours | HTF identity, agreed with the maintainer, who holds the logo's copyright (#5) |
+
+`docs/PLAN.md` §8 lists the deviation later steps add: SEC-9 (the sheet import's CSV files, #11, and images of
+unpublished logs visible to their author and Archivists, #10).

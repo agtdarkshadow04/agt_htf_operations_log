@@ -65,10 +65,10 @@ function App() {
       <header className="site-header">
         <div className="header-content">
           <div className="brand-lockup">
-            <img className="agt-emblem" src="/AgtOfficialLogo.webp" alt="" aria-hidden="true" />
+            <img className="brand-emblem" src="/HtfLogo-256.webp" alt="" aria-hidden="true" />
             <div>
               <p className="brand-name">{translations.brandName}</p>
-              <p className="product-name">{translations.productName}</p>
+              <p className="product-name">{translations.productLockup}</p>
             </div>
           </div>
 
@@ -152,6 +152,7 @@ function App() {
               </>
             )}
           </nav>
+          <p className="footer-subgroup">{translations.agtSubgroup}</p>
           {maintainerName && (
             <p className="footer-maintainer">
               {maintainerUrl ? (

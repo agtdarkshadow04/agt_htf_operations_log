@@ -28,6 +28,20 @@ test.describe('public page', () => {
     await expectNoAxeViolations(page, '/');
   });
 
+  test('wears the HTF theme: logo, brand, teal accents and the AGT subgroup line', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.brand-lockup img')).toHaveAttribute('src', '/HtfLogo-256.webp');
+    await expect(page.locator('.brand-name')).toHaveText('Hyades Travellers Foundation');
+    await expect(page.locator('.product-name')).toHaveText('Operations Log');
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon-64.webp');
+    await expect(page.getByText('A subgroup of the Alliance of Galactic Travellers')).toBeVisible();
+    const button = page.locator('.history-app-panel .button-primary');
+    await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+    await expect(page.locator('.history-app-panel')).toHaveCSS('border-top-color', 'rgb(224, 90, 168)');
+    const logo = await page.request.get('/HtfLogo-256.webp');
+    expect(logo.headers()['content-type']).toBe('image/webp');
+  });
+
   test('passes axe with the settings dialog open, and changes the language', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Open settings' }).click();
@@ -49,6 +63,7 @@ test.describe('admin dashboard', () => {
     await page.getByLabel('Password').fill('not the password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toContainText('The username or password is incorrect.');
+    await expect(page.getByRole('alert'), 'errors stay red in the HTF theme').toHaveCSS('color', 'rgb(255, 139, 134)');
     await page.getByLabel('Password').fill(E2E_ADMIN.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();

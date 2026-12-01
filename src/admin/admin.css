@@ -60,7 +60,7 @@
 .admin-tabs button[aria-selected='true'] {
   border-color: var(--agt-red);
   color: #fff;
-  background: rgba(255, 5, 0, 0.18);
+  background: rgba(45, 212, 191, 0.18);
 }
 
 .admin-badge {
@@ -74,7 +74,7 @@
 
 .admin-badge.danger {
   color: #fff;
-  background: var(--agt-red);
+  background: var(--htf-danger);
 }
 
 .admin-header-actions .admin-log-alert {
@@ -83,7 +83,7 @@
 }
 
 .admin-header-actions .admin-log-alert.danger {
-  color: var(--agt-red);
+  color: var(--htf-danger);
 }
 
 .admin-panel {
@@ -111,7 +111,8 @@
   font-size: 0.8rem;
 }
 
-.admin-panel p {
+/* Zero specificity, so classed paragraphs (.error-note, .field-help, …) keep their own colours. */
+:where(.admin-panel p) {
   margin: 0;
   color: var(--text);
   font-size: 0.78rem;
@@ -148,7 +149,7 @@
 }
 
 .admin-table th {
-  color: rgba(255, 180, 81, 0.72);
+  color: rgba(79, 209, 197, 0.72);
   font-size: 0.6rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -185,13 +186,13 @@
 .status-pill.unpublished { color: var(--muted); }
 
 /* Log levels and outcomes: colour plus text (AGT web app spec LOG-19). */
-.status-pill.log-danger { color: var(--agt-red); border-color: var(--agt-red); }
+.status-pill.log-danger { color: var(--htf-danger); border-color: var(--htf-danger); }
 .status-pill.log-warning { color: var(--agt-orange); border-color: var(--agt-orange); }
 .status-pill.log-ok { color: #7bdba8; border-color: rgba(123, 219, 168, 0.5); }
 .status-pill.log-neutral { color: var(--muted); }
 
 .button.danger {
-  border-color: var(--agt-red);
+  border-color: var(--htf-danger);
   color: #ff6b5e;
 }
 
@@ -233,7 +234,7 @@
 }
 
 .log-facts dt {
-  color: rgba(255, 180, 81, 0.72);
+  color: rgba(79, 209, 197, 0.72);
 }
 
 .log-facts dd {

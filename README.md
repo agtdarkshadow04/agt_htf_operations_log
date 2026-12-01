@@ -17,6 +17,8 @@ with a SQLite database serves the public pages and an admin dashboard.
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
+It wears the HTF colours, teal with a touch of magenta, on the standard AGT layout.
+
 - No cloud services, no third-party CDNs, and no outbound requests from the server.
 - All data lives in one data directory: a Docker volume, or `/var/lib/agt-htf-operations-log` for a local installation.
 
