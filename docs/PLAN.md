@@ -176,20 +176,24 @@ Also offered: `GET /api/published-logs` (JSON, paginated, API-8), documented in 
    confirmation), and edit before publishing (the sheet's "Report Text (Edited)" step). The queue count shows in the header for Archivists.
 5. **AGT History App promotion:** a header icon button and footer link; a banner on the feed ("See the complete HTF
    history, with the timeline and every AGT record, in the AGT History App"); a link on every log page. The URL is the
-   dashboard-editable setting `historyApp.url` (default `https://history.nms-agt.com`, CFG-6).
-6. **Sheet import** (Admin, **Import** tab, as AGT Galactic Trivia #22): upload the CSV downloads of
+   setting `site.historyAppUrl` (default `https://history.nms-agt.com`).
+6. **Maintainer credit in the footer:** "Maintained by HTF Internal Records Division", linked, next to the UI-7 support
+   link. The sentence is translated ("Maintained by {{name}}"); the name and the link are the settings
+   `site.maintainerName` (default `HTF Internal Records Division`) and `site.maintainerUrl` (default
+   `https://www.nms-htf.com/about/divisions/internal-records`). An empty name hides the credit.
+7. **Sheet import** (Admin, **Import** tab, as AGT Galactic Trivia #22): upload the CSV downloads of
    **ProcessingLogs**; preview, then import in one transaction. Rows keep the file's order (`sort_key`). `Y` rows
    become published, `N` rows `rejected` with their admin notes as a `log_events` note. Values are kept as they are,
    leading spaces included. A second
    import of the same file adds nothing. A deviation from SEC-9 (CSV uploads), §8.
-7. **Image uploads** (SEC-9): PNG/JPEG/WebP/GIF by magic bytes, 10 MB, at most 3 per log, served inline with
+8. **Image uploads** (SEC-9): PNG/JPEG/WebP/GIF by magic bytes, 10 MB, at most 3 per log, served inline with
    `nosniff`. An image on an unpublished log is visible to its author, Archivists and the Admin only (a deviation:
    SEC-9 says Admin only, §8). Unreferenced uploads are removed by a daily job that enters the operation lock's
    activity (BAK-8); `uploads/` is part of every backup (DATA-10).
-8. **External images** (image URLs, mostly the NMS wiki) are rendered with `loading="lazy"`,
+9. **External images** (image URLs, mostly the NMS wiki) are rendered with `loading="lazy"`,
    `referrerPolicy="no-referrer"` and a placeholder when they fail; the README says visitors' browsers load them
    from their hosts (SEC-14).
-9. **Admin Logs tab**: every log in every status, publish and unpublish, delete, and a CSV preview, so the Admin can
+10. **Admin Logs tab**: every log in every status, publish and unpublish, delete, and a CSV preview, so the Admin can
    run the archive without a member account.
 
 ### 6.2 Additions (all in 1.0)
@@ -225,7 +229,17 @@ systemd. New pieces:
 | `public/HtfLogo.png`, `public/HtfLogo-256.webp`, `public/favicon-64.webp` | The logo as supplied (456 KB, 1000 px), and the header and favicon sizes made from it once and committed, so the build needs no image library (STACK-1); `assets.test.ts` checks all three by SHA-256 |
 
 Config keys beyond the standard set (CFG-5): `site.publicUrl` (absolute URL used for upload links in the CSV and the
-Atom feed; required once uploads exist), `historyApp.url` (editable), `uploads.maxBytes`, `rateLimits.memberWrites`.
+Atom feed; required once uploads exist; config file only), `uploads.maxBytes`, `rateLimits.memberWrites`.
+
+Dashboard-editable settings beyond the standard `site.title` and `site.supportUrl` (CFG-6), each an
+`EDITABLE_SETTINGS` entry with its `config.yaml` key, resolved config file → Settings tab → default (CFG-7), and
+returned by `GET /api/settings/public` for the UI:
+
+| Key | Default | Rule |
+| --- | --- | --- |
+| `site.historyAppUrl` | `https://history.nms-agt.com` | An absolute `http:` or `https:` URL, like `site.supportUrl` |
+| `site.maintainerName` | `HTF Internal Records Division` | 0–100 characters; empty hides the footer credit |
+| `site.maintainerUrl` | `https://www.nms-htf.com/about/divisions/internal-records` | An absolute `http:` or `https:` URL |
 
 ## 8. Deviations to record in `AGENTS.md`
 
@@ -243,14 +257,14 @@ One tracking issue with a sub-issue per step; each step is one or more PRs (WF-3
 | --- | --- | --- |
 | 0. Prerequisites | Registry PR on the spec repo (port 8083): agtdarkshadow04/agt_webapp_specification#90. Done: the repository rename; the HTF logo, its permission, the colours and the golden CSV (in this PR) | — |
 | 1. Scaffold | The full AGT skeleton from the reference: config, first-run setup, Admin sessions, headers, rate limits, OpenAPI, logging and audit log, backup and restore, translations in all 10 locales, Docker, systemd, Caddy example, CI, README, AGENTS.md, CHANGELOG | 0 |
-| 2. HTF theme | `htf-theme.css`, logo, brand lockup, footer, deviation rows, axe checks | 1 |
+| 2. HTF theme | `htf-theme.css`, logo, brand lockup, footer with the maintainer credit (`site.maintainerName`, `site.maintainerUrl`), deviation rows, axe checks | 1 |
 | 3. Members and AGT sign-in | §9.4 and §9.5, ported from AGT Galactic Trivia; roles Traveller and Archivist; display names | 1 |
 | 4. Logs and the public feed | Schema, controlled values, public reads, feed and log page, stardates | 1 |
 | 5. The CSV | `GET /api/published-logs.csv` and the golden-file test; the JSON list | 4 |
 | 6. Writing and review | Drafts, submit, the review queue, revisions with diff, `log_events` history, the My logs badge, delete, versions, audit summaries, the Admin Logs tab | 3, 4 |
 | 7. Images | Uploads, serving, visibility, clean-up, backup of `uploads/` | 6 |
 | 8. Sheet import | The Import tab, preview, idempotent import, fixtures cut from the uploaded sheet | 4 |
-| 9. History App promotion | `historyApp.url`, banner, header/footer/log links | 4 |
+| 9. History App promotion | `site.historyAppUrl`, banner, header/footer/log links | 4 |
 | 10. Additions | Search and filters, traveller/civilization pages, Atom feed, timeline, glyphs, statistics, duplicate notice (each its own PR) | 4–6 |
 | 11. Cut-over and 1.0.0 | Release PR with TEST-6..TEST-9; deploy; import the sheet; compare the app's CSV with the sheet's byte for byte; point consumers of the sheet's CSV URL at the app; close the Google Form with a link to the app; keep the sheet read-only as an archive | all |
 
