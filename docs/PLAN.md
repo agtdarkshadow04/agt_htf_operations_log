@@ -1,7 +1,7 @@
 # HTF Operations Log — development plan
 
 Status: draft for review. This plan is for the maintainer and for the agents that build the app. It follows the
-[AGT Web Application Specification](https://github.com/agtdarkshadow04/agt_webapp_specification) **v7.0.0**; rule
+[AGT Web Application Specification](https://github.com/agtdarkshadow04/agt_webapp_specification) **v7.0.1**; rule
 IDs below refer to that version.
 
 ## 1. What we are building
