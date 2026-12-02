@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { useDialog } from '../components/useDialog';
+import type { ReactNode } from 'react';
+import { useDialog } from './useDialog';
 
 interface ConfirmDialogProps {
   title: string;
@@ -8,10 +9,14 @@ interface ConfirmDialogProps {
   cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Optional content between the text and the buttons, such as a note field. */
+  children?: ReactNode;
+  /** The confirm button's style: `danger` (default) or `primary`. */
+  tone?: 'danger' | 'primary';
 }
 
-/** A confirmation before an action that cannot be undone (A11Y-2: never `window.confirm`). Focus starts on Cancel. */
-export function ConfirmDialog({ title, text, confirmLabel, cancelLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+/** A confirmation before an action that cannot be undone (A11Y-2: never `window.confirm`). Focus starts on Cancel. Used by both entries. */
+export function ConfirmDialog({ title, text, confirmLabel, cancelLabel, onConfirm, onCancel, children, tone = 'danger' }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useDialog(dialogRef, cancelRef, onCancel);
@@ -23,9 +28,10 @@ export function ConfirmDialog({ title, text, confirmLabel, cancelLabel, onConfir
         </header>
         <div className="settings-scroll-region">
           <p id="confirm-text">{text}</p>
-          <div className="admin-toolbar">
+          {children}
+          <div className="form-actions">
             <button ref={cancelRef} className="button button-secondary" type="button" onClick={onCancel}>{cancelLabel}</button>
-            <button className="button danger" type="button" onClick={onConfirm}>{confirmLabel}</button>
+            <button className={tone === 'danger' ? 'button danger' : 'button button-primary'} type="button" onClick={onConfirm}>{confirmLabel}</button>
           </div>
         </div>
       </div>

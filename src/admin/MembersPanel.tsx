@@ -6,7 +6,7 @@ import { ApiError, apiRequest } from '../lib/client';
 import type { FieldError } from '../lib/errors';
 import { displayNameError, errorsOf, memberUsernameError, newPasswordError } from '../lib/validation';
 import { formatTranslation } from '../translations';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { errorMessage, fieldMessage, useAdmin } from './context';
 import type { AdminTranslations } from './i18n';
 

@@ -37,6 +37,12 @@ describe('pages (FE-4)', () => {
     assert.equal(pageHref('login'), '?page=login');
     assert.equal(pageFromSearch('?page=login'), 'login');
     assert.equal(pageFromSearch('?page=other'), null);
+    assert.equal(pageFromSearch('?page=review'), 'review');
+    assert.equal(pageHref('write', '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c'), '?page=write&id=3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c');
+    const { pageIdFromSearch, formatTimestamp } = await import('./logView');
+    assert.equal(pageIdFromSearch('?page=write&id=3F2B8C1E-9D4A-4F6B-8A2C-1E5D7F9B0A3C'), '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c');
+    assert.equal(pageIdFromSearch('?page=write&id=nope'), null);
+    assert.equal(formatTimestamp('2026-06-01T23:30:00.000Z', 'en', 60), 'Jun 2, 2026, 12:30 AM');
     assert.equal(pageFromSearch(''), null);
   });
 });

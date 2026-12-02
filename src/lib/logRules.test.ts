@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { LOG_STATUSES, allowedLogActions, canSeeLog, canSetReportingTraveller } from './logRules';
+import type { LogStatus, LogViewer } from './logRules';
+
+const author: LogViewer = { kind: 'member', id: 'a', role: 'Traveller' };
+const otherTraveller: LogViewer = { kind: 'member', id: 'b', role: 'Traveller' };
+const archivist: LogViewer = { kind: 'member', id: 'c', role: 'Archivist' };
+const archivistAuthor: LogViewer = { kind: 'member', id: 'a', role: 'Archivist' };
+const admin: LogViewer = { kind: 'admin' };
+const log = (status: LogStatus) => ({ status, authorId: 'a' });
+
+describe('log rules (#9): role × action × status', () => {
+  it('gives the author edit, submit, withdraw and delete until publication', () => {
+    const expected: Record<LogStatus, string[]> = {
+      draft: ['edit', 'submit', 'delete'],
+      submitted: ['edit', 'withdraw', 'delete'],
+      changes_requested: ['edit', 'submit', 'delete'],
+      rejected: ['edit', 'submit', 'delete'],
+      published: [],
+      unpublished: [],
+    };
+    for (const status of LOG_STATUSES) assert.deepEqual(allowedLogActions(author, log(status)), expected[status], status);
+  });
+
+  it('gives Archivists and the Admin the review actions, never on another member\'s draft', () => {
+    const expected: Record<LogStatus, string[]> = {
+      draft: [],
+      submitted: ['edit', 'publish', 'requestChanges', 'reject', 'delete'],
+      changes_requested: ['edit', 'reject', 'delete'],
+      published: ['unpublish', 'delete'],
+      rejected: ['edit', 'delete'],
+      unpublished: ['edit', 'publish', 'delete'],
+    };
+    for (const viewer of [archivist, admin]) {
+      for (const status of LOG_STATUSES) assert.deepEqual(allowedLogActions(viewer, log(status)), expected[status], `${viewer.kind} ${status}`);
+    }
+    assert.equal(canSeeLog(archivist, log('draft')), false);
+  });
+
+  it('lets an Archivist publish their own log, and gives other Travellers nothing', () => {
+    assert.deepEqual(allowedLogActions(archivistAuthor, log('submitted')), ['edit', 'withdraw', 'publish', 'requestChanges', 'reject', 'delete']);
+    assert.deepEqual(allowedLogActions(archivistAuthor, log('draft')), ['edit', 'submit', 'delete']);
+    for (const status of LOG_STATUSES) {
+      assert.deepEqual(allowedLogActions(otherTraveller, log(status)), [], status);
+      assert.equal(canSeeLog(otherTraveller, log(status)), false);
+    }
+    assert.deepEqual(allowedLogActions(archivist, { status: 'submitted', authorId: null }), ['edit', 'publish', 'requestChanges', 'reject', 'delete'], 'imported logs');
+  });
+
+  it('lets only Archivists and the Admin set the Reporting Traveller', () => {
+    assert.equal(canSetReportingTraveller(author), false);
+    assert.equal(canSetReportingTraveller(archivist), true);
+    assert.equal(canSetReportingTraveller(admin), true);
+  });
+});

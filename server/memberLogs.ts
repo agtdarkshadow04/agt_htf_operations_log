@@ -1,0 +1,221 @@
+/**
+ * Writing and review (#9, docs/PLAN.md §3, §6.1 items 3–4): drafts, submission, withdrawal and deletion by authors;
+ * publishing, requesting changes, rejecting, unpublishing and deleting by Archivists (and the Admin, who reviews like
+ * one). Every change carries the log's `version` (`409 conflict` otherwise) and is recorded in its history.
+ */
+import type { AdminMember } from '../src/lib/api';
+import { fieldError } from '../src/lib/errors';
+import type { FieldError } from '../src/lib/errors';
+import { MAX_NOTE_LENGTH, allowedLogActions, canSeeLog, canSetReportingTraveller } from '../src/lib/logRules';
+import type { LogActionName, LogStatus, LogViewer } from '../src/lib/logRules';
+import { isUuidV4, validateLogInput } from '../src/lib/validation';
+import type { LogInput } from '../src/lib/validation';
+import type { AppContext } from './context';
+import { HttpError } from './http';
+import * as repo from './repository';
+import type { LogAction, LogContent, LogEvent, MemberLogPosition, MemberLogRecord } from './repository';
+
+/** Who acts: a member, or the Admin (#9, the Admin's Logs tab). */
+export type LogActor = { kind: 'member'; member: AdminMember } | { kind: 'admin'; username: string };
+
+/** A log with its history and the actions its viewer may take. */
+export interface MemberLog extends MemberLogRecord {
+  events: LogEvent[];
+  actions: LogActionName[];
+}
+
+const viewerOf = (actor: LogActor): LogViewer =>
+  (actor.kind === 'admin' ? { kind: 'admin' } : { kind: 'member', id: actor.member.id, role: actor.member.role });
+
+const eventActor = (actor: LogActor) => (actor.kind === 'admin'
+  ? { actorType: 'admin' as const, actorId: null, actorName: actor.username }
+  : { actorType: 'member' as const, actorId: actor.member.id, actorName: actor.member.displayName });
+
+const notFound = () => new HttpError(404, 'not_found', 'Log not found.');
+const conflict = () => new HttpError(409, 'conflict', 'The log was changed meanwhile. Reload it and try again.');
+const forbidden = () => new HttpError(403, 'forbidden', 'You may not do this with this log.');
+
+function validation(errors: FieldError[]): never {
+  throw new HttpError(400, 'validation_failed', errors[0].message, errors);
+}
+
+/** The stored content of a log as validator input. */
+const asInput = (log: LogContent): Record<string, unknown> => ({ ...log, links: [...log.links], images: log.images.map((image) => ({ ...image })) });
+
+const toContent = (input: LogInput): LogContent => ({ ...input, images: input.images.map((image) => ({ ...image })) });
+
+/** API-8: member log list cursors, opaque to clients. */
+export const encodeMemberLogCursor = (position: MemberLogPosition) => Buffer.from(JSON.stringify([position.at, position.id])).toString('base64url');
+
+export function decodeMemberLogCursor(cursor: string): MemberLogPosition | null {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'string' && isUuidV4(value[1])) {
+      return { at: value[0], id: value[1] };
+    }
+  } catch {
+    // An unreadable cursor is a wrong one.
+  }
+  return null;
+}
+
+export class LogService {
+  constructor(private readonly context: AppContext) {}
+
+  private get db() {
+    return this.context.db;
+  }
+
+  private view(actor: LogActor, record: MemberLogRecord): MemberLog {
+    return { ...record, events: repo.listLogEvents(this.db, record.id), actions: allowedLogActions(viewerOf(actor), record) };
+  }
+
+  /** The log, if the actor may see it; `404` otherwise, so other members' logs stay unknown. */
+  private load(actor: LogActor, id: string): MemberLogRecord {
+    const record = isUuidV4(id) ? repo.getMemberLog(this.db, id.toLowerCase()) : null;
+    if (!record || !canSeeLog(viewerOf(actor), record)) throw notFound();
+    return record;
+  }
+
+  /** Loads the log and checks the version and that the action is allowed in its status. */
+  private loadFor(actor: LogActor, id: string, version: number, action: LogActionName): MemberLogRecord {
+    const record = this.load(actor, id);
+    if (record.version !== version) throw conflict();
+    if (!allowedLogActions(viewerOf(actor), record).includes(action)) throw forbidden();
+    return record;
+  }
+
+  get(actor: LogActor, id: string): MemberLog {
+    return this.view(actor, this.load(actor, id));
+  }
+
+  list(actor: LogActor & { kind: 'member' }, scope: 'mine' | 'queue', query: { limit?: number; cursor?: string }) {
+    if (scope === 'queue' && !canSetReportingTraveller(viewerOf(actor))) throw forbidden();
+    const after = query.cursor === undefined ? null : decodeMemberLogCursor(query.cursor);
+    if (query.cursor !== undefined && after === null) throw new HttpError(400, 'invalid_request', 'The cursor is invalid.');
+    const page = repo.listMemberLogs(this.db, scope === 'mine' ? { scope, authorId: actor.member.id } : { scope }, { limit: query.limit ?? 50, after });
+    return { items: page.items.map((record) => this.view(actor, record)), nextCursor: page.next ? encodeMemberLogCursor(page.next) : null };
+  }
+
+  /** The header badges: the member's logs waiting for them, and, for Archivists, the review queue (#9). */
+  counts(member: AdminMember): { changesRequested: number; review: number | null } {
+    const counts = repo.memberLogCounts(this.db, member.id);
+    return { changesRequested: counts.changesRequested, review: canSetReportingTraveller({ kind: 'member', id: member.id, role: member.role }) ? counts.submitted : null };
+  }
+
+  /**
+   * Checks a log's content. A draft may leave its title, text, significance, event type and Reporting Traveller empty;
+   * anything else must be complete. A Traveller's logs carry their own Traveller name (docs/PLAN.md §3).
+   */
+  private content(actor: LogActor, raw: Record<string, unknown>, draft: boolean, current?: MemberLogRecord): { content: LogContent; notices: FieldError[] } {
+    const input = { ...raw };
+    if (!canSetReportingTraveller(viewerOf(actor))) {
+      // A Traveller cannot change the name: their own, or the one an Archivist already set on their log.
+      input.reportingTraveller = current?.reportingTraveller || (actor.kind === 'member' ? actor.member.displayName : '');
+    }
+    const result = validateLogInput(input, { draft });
+    if (!result.ok) validation(result.errors);
+    return { content: toContent(result.value), notices: result.notices };
+  }
+
+  /** Every check of a complete log, before it is submitted or published. */
+  private complete(record: MemberLogRecord): void {
+    const result = validateLogInput(asInput(record));
+    if (!result.ok) validation(result.errors);
+  }
+
+  /** A new draft of the actor's own (`201`). */
+  create(actor: LogActor & { kind: 'member' }, raw: Record<string, unknown>): { log: MemberLog; notices: FieldError[] } {
+    const { content, notices } = this.content(actor, raw, true);
+    const id = this.db.transaction(() => {
+      const created = repo.insertLog(this.db, {
+        ...content, status: 'draft', sortKey: null, submittedAt: null, publishedAt: null, authorId: actor.member.id,
+      });
+      repo.insertLogEvent(this.db, created, { ...eventActor(actor), action: 'created' });
+      return created;
+    })();
+    return { log: this.get(actor, id), notices };
+  }
+
+  /** Replaces a log's content at `version`. An edit by someone other than the author is recorded in the history. */
+  update(actor: LogActor, id: string, version: number, raw: Record<string, unknown>): { log: MemberLog; notices: FieldError[]; changed: string[] } {
+    const record = this.loadFor(actor, id, version, 'edit');
+    const { content, notices } = this.content(actor, raw, record.status === 'draft', record);
+    const changed = (Object.keys(content) as (keyof LogContent)[])
+      .filter((key) => JSON.stringify(content[key]) !== JSON.stringify(record[key]));
+    this.db.transaction(() => {
+      if (!repo.updateLogContent(this.db, record.id, version, content)) throw conflict();
+      const byAuthor = actor.kind === 'member' && actor.member.id === record.authorId;
+      if (!byAuthor && changed.length > 0) repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'edited' });
+    })();
+    return { log: this.get(actor, record.id), notices, changed };
+  }
+
+  /** A status change at `version`, with its event. */
+  private transition(actor: LogActor, id: string, version: number, action: LogActionName, change: (record: MemberLogRecord) => {
+    status: LogStatus; event: LogAction; note?: string; sortKey?: number | null; submittedAt?: string | null; publishedAt?: string | null;
+  }): MemberLog {
+    const record = this.loadFor(actor, id, version, action);
+    const next = change(record);
+    this.db.transaction(() => {
+      const { event, note, ...fields } = next;
+      if (!repo.updateLogStatus(this.db, record.id, version, fields)) throw conflict();
+      repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: event, note });
+    })();
+    return this.get(actor, record.id);
+  }
+
+  /** Submits a log for review: its first submission gives it its place in the published CSV (`sort_key`, §5). */
+  submit(actor: LogActor, id: string, version: number): MemberLog {
+    return this.transition(actor, id, version, 'submit', (record) => {
+      this.complete(record);
+      return {
+        status: 'submitted',
+        event: record.status === 'draft' && record.submittedAt === null ? 'submitted' : 'resubmitted',
+        sortKey: record.sortKey ?? repo.nextSortKey(this.db),
+        submittedAt: new Date().toISOString(),
+      };
+    });
+  }
+
+  withdraw(actor: LogActor, id: string, version: number): MemberLog {
+    return this.transition(actor, id, version, 'withdraw', () => ({ status: 'draft', event: 'withdrawn' }));
+  }
+
+  publish(actor: LogActor, id: string, version: number): MemberLog {
+    return this.transition(actor, id, version, 'publish', (record) => {
+      this.complete(record);
+      return { status: 'published', event: 'published', sortKey: record.sortKey ?? repo.nextSortKey(this.db), publishedAt: new Date().toISOString() };
+    });
+  }
+
+  requestChanges(actor: LogActor, id: string, version: number, note: string): MemberLog {
+    const text = checkNote(note, true);
+    return this.transition(actor, id, version, 'requestChanges', () => ({ status: 'changes_requested', event: 'changes_requested', note: text }));
+  }
+
+  reject(actor: LogActor, id: string, version: number, note: string): MemberLog {
+    const text = checkNote(note, false);
+    return this.transition(actor, id, version, 'reject', () => ({ status: 'rejected', event: 'rejected', note: text }));
+  }
+
+  unpublish(actor: LogActor, id: string, version: number, note: string): MemberLog {
+    const text = checkNote(note, false);
+    return this.transition(actor, id, version, 'unpublish', () => ({ status: 'unpublished', event: 'unpublished', note: text }));
+  }
+
+  /** Deletes a log at `version`, with its history. */
+  delete(actor: LogActor, id: string, version: number): MemberLogRecord {
+    const record = this.loadFor(actor, id, version, 'delete');
+    if (!repo.deleteLog(this.db, record.id, version)) throw conflict();
+    return record;
+  }
+}
+
+/** A review note: trimmed, at most 2,000 characters; required when changes are requested. */
+function checkNote(note: string, required: boolean): string {
+  const text = note.trim();
+  if (required && !text) validation([fieldError('note', 'required', 'The note')]);
+  if ([...text].length > MAX_NOTE_LENGTH) validation([fieldError('note', 'too_long', 'The note', { max: MAX_NOTE_LENGTH })]);
+  return text;
+}

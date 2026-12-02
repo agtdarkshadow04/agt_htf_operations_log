@@ -36,10 +36,29 @@ export function logIdFromSearch(search: string): string | null {
   return isUuidV4(id) ? id : null;
 }
 
-/** The pages besides the feed and a log (FE-4): `?page=login`, the member sign-in (MEM-8). */
-export type PageName = 'login';
-export const pageHref = (page: PageName): string => `?page=${page}`;
+/** The pages besides the feed and a log (FE-4): the member sign-in (MEM-8), writing and review (#9). */
+export const PAGE_NAMES = ['login', 'write', 'my-logs', 'review'] as const;
+export type PageName = (typeof PAGE_NAMES)[number];
+
+/** `?page=<name>`, and for the write page the log being edited: `?page=write&id=<id>`. */
+export function pageHref(page: PageName, id?: string): string {
+  return id ? `?page=${page}&id=${encodeURIComponent(id)}` : `?page=${page}`;
+}
 
 export function pageFromSearch(search: string): PageName | null {
-  return new URLSearchParams(search).get('page') === 'login' ? 'login' : null;
+  const page = new URLSearchParams(search).get('page');
+  return (PAGE_NAMES as readonly string[]).includes(page ?? '') ? page as PageName : null;
+}
+
+/** The log a page is about (`?page=write&id=<id>`), or null. */
+export function pageIdFromSearch(search: string): string | null {
+  const id = new URLSearchParams(search).get('id');
+  return id && isUuidV4(id) ? id.toLowerCase() : null;
+}
+
+/** A timestamp in the reader's language, at their chosen UTC offset (I18N-5). */
+export function formatTimestamp(iso: string, locale: string, offsetMinutes: number): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return iso;
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(time + offsetMinutes * 60_000));
 }

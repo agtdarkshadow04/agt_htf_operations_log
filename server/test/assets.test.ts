@@ -77,8 +77,11 @@ describe('the HTF theme (UI-1, UI-5, UI-16 deviation)', () => {
     const theme = readFileSync('src/htf-theme.css', 'utf8');
     assert.match(theme, /--htf-danger: #ff0500;/);
     const admin = readFileSync('src/admin/admin.css', 'utf8');
-    for (const selector of ['.admin-badge.danger', '.status-pill.log-danger', '.button.danger', '.admin-log-alert.danger']) {
-      const rule = admin.slice(admin.indexOf(selector)).split('}')[0];
+    const app = readFileSync('src/styles.css', 'utf8');
+    // The destructive button is shared by both entries (#9), so it lives in the app's stylesheet.
+    for (const [css, selector] of [[admin, '.admin-badge.danger'], [admin, '.status-pill.log-danger'], [app, '.button.danger'], [admin, '.admin-log-alert.danger']] as const) {
+      assert.ok(css.includes(selector), `${selector} exists`);
+      const rule = css.slice(css.indexOf(selector)).split('}')[0];
       assert.match(rule, /var\(--htf-danger\)/, `${selector} stays red`);
     }
   });

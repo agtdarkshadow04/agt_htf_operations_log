@@ -1,5 +1,6 @@
 /** The member UI's API calls (#6, MEM-6, IAM-6), all through `apiRequest()` (FE-2). */
-import type { MemberSession } from './api';
+import type { MemberLog, MemberLogCounts, MemberSession, Page } from './api';
+import type { FieldError } from './errors';
 import { ApiError, apiRequest } from './client';
 
 /** The signed-in member, or null when no member session is valid. */
@@ -23,3 +24,34 @@ export const memberSignOut = () => apiRequest<null>('/api/member/logout', { meth
 
 export const changeMemberPassword = (currentPassword: string, password: string) =>
   apiRequest<MemberSession>('/api/member/password', { method: 'POST', json: { currentPassword, password } });
+
+// ------------------------------------------------------------------ writing and review (#9)
+
+
+export type LogWriteResult = { log: MemberLog; notices: FieldError[] };
+
+export const getMemberLogCounts = () => apiRequest<MemberLogCounts>('/api/member/logs/counts');
+
+export function listMemberLogs(scope: 'mine' | 'queue', cursor?: string | null) {
+  const params = new URLSearchParams({ scope, limit: '50' });
+  if (cursor) params.set('cursor', cursor);
+  return apiRequest<Page<MemberLog>>(`/api/member/logs?${params.toString()}`);
+}
+
+export const getMemberLog = (id: string, signal?: AbortSignal) => apiRequest<MemberLog>(`/api/member/logs/${encodeURIComponent(id)}`, { signal });
+
+export const createLog = (content: Record<string, unknown>) => apiRequest<LogWriteResult>('/api/member/logs', { method: 'POST', json: content });
+
+export const updateLog = (id: string, version: number, content: Record<string, unknown>) =>
+  apiRequest<LogWriteResult>(`/api/member/logs/${encodeURIComponent(id)}`, { method: 'PUT', json: { version, ...content } });
+
+/** The status-changing actions, by their API path. */
+export type LogTransition = 'submit' | 'withdraw' | 'publish' | 'request-changes' | 'reject' | 'unpublish';
+
+export const transitionLog = (log: { id: string; version: number }, action: LogTransition, note?: string) =>
+  apiRequest<LogWriteResult>(`/api/member/logs/${encodeURIComponent(log.id)}/${action}`, {
+    method: 'POST', json: note === undefined ? { version: log.version } : { version: log.version, note },
+  });
+
+export const deleteLog = (log: { id: string; version: number }) =>
+  apiRequest<null>(`/api/member/logs/${encodeURIComponent(log.id)}?version=${log.version}`, { method: 'DELETE' });

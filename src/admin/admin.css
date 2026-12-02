@@ -191,10 +191,6 @@
 .status-pill.log-ok { color: #7bdba8; border-color: rgba(123, 219, 168, 0.5); }
 .status-pill.log-neutral { color: var(--muted); }
 
-.button.danger {
-  border-color: var(--htf-danger);
-  color: #ff6b5e;
-}
 
 .log-table .log-time {
   white-space: nowrap;

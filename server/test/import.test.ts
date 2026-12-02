@@ -58,8 +58,9 @@ describe('POST /api/admin/import', () => {
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(response.json().imported, true);
     assert.equal(count(test, "status = 'published'"), 16);
-    const rejected = test.context.db.prepare("SELECT title, admin_note, published_at FROM logs WHERE status = 'rejected'").get();
-    assert.deepEqual(rejected, { title: 'Test Record', admin_note: 'Test record with every field filled', published_at: null });
+    const rejected = test.context.db.prepare(`SELECT title, published_at, log_events.action, log_events.note FROM logs
+      JOIN log_events ON log_events.log_id = logs.id WHERE status = 'rejected'`).get();
+    assert.deepEqual(rejected, { title: 'Test Record', published_at: null, action: 'imported', note: 'Test record with every field filled' });
     const csv = await test.app.inject({ method: 'GET', url: '/api/published-logs.csv' });
     assert.ok(csv.rawPayload.equals(GOLDEN_CSV), 'identical bytes');
     // Public reads never show the private note.

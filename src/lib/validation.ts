@@ -140,6 +140,9 @@ export interface LogInput {
   images: LogImageInput[];
 }
 
+/** Fields a draft may leave empty (#9); the start date is always needed (the form fills in today). */
+export const DRAFT_OPTIONAL_FIELDS: readonly string[] = ['title', 'body', 'significance', 'eventType', 'reportingTraveller'];
+
 /** English field labels for the messages the server sends; the browser shows its own translated labels. */
 const LOG_LABELS: Record<string, string> = {
   title: 'The title', body: 'The text', startDate: 'The start date', endDate: 'The end date', significance: 'The significance',
@@ -157,15 +160,17 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
  * are dropped. A title, name or caption may not start with `=`, so the published CSV never carries a spreadsheet formula
  * (docs/PLAN.md §5). A title outside 4–6 words is a notice, never an error.
  */
-export function validateLogInput(raw: Record<string, unknown>): ValidationResult<LogInput> {
+export function validateLogInput(raw: Record<string, unknown>, options: { draft?: boolean } = {}): ValidationResult<LogInput> {
   const errors: FieldError[] = [];
+  // A draft (#9) may leave these empty until it is submitted; what it does fill in must still be valid.
+  const mayBeEmpty = (field: string) => options.draft === true && DRAFT_OPTIONAL_FIELDS.includes(field);
   const notices: FieldError[] = [];
   const fail = (field: string, code: Parameters<typeof fieldError>[1], params?: Record<string, number>) => {
     const base = field.split('.')[0];
     errors.push(fieldError(field, code, LOG_LABELS[base] ?? field, params));
   };
   const required = (field: string, value: string, max: number) => {
-    if (!value) fail(field, 'required');
+    if (!value) { if (!mayBeEmpty(field)) fail(field, 'required'); }
     else if (codePoints(value) > max) fail(field, 'too_long', { max });
   };
   const optional = (field: string, value: string, max: number) => {
@@ -207,9 +212,9 @@ export function validateLogInput(raw: Record<string, unknown>): ValidationResult
     if (!isIsoDate(input.endDate)) fail('endDate', 'invalid_format');
     else if (isIsoDate(input.startDate) && input.endDate < input.startDate) fail('endDate', 'end_before_start');
   }
-  if (!input.significance) fail('significance', 'required');
+  if (!input.significance) { if (!mayBeEmpty('significance')) fail('significance', 'required'); }
   else if (!isSignificance(input.significance)) fail('significance', 'not_allowed');
-  if (!input.eventType) fail('eventType', 'required');
+  if (!input.eventType) { if (!mayBeEmpty('eventType')) fail('eventType', 'required'); }
   else if (!isEventType(input.eventType)) fail('eventType', 'not_allowed');
   const galaxy = canonicalGalaxy(input.galaxy);
   if (galaxy) input.galaxy = galaxy;

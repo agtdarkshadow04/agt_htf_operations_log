@@ -334,3 +334,100 @@ export const IamStatusSchema = Type.Object({
   available: Type.Boolean({ description: 'Enabled and configured: members can sign in with their AGT account.' }),
   missing: Type.Array(Type.Union([Type.Literal('baseUrl'), Type.Literal('appId'), Type.Literal('apiKey')])),
 }, { description: 'AGT sign-in\'s status (IAM-1).' });
+
+// ------------------------------------------------------------------ writing and review (#9)
+
+const LogStatusSchema = Type.Union([
+  Type.Literal('draft'), Type.Literal('submitted'), Type.Literal('changes_requested'), Type.Literal('published'),
+  Type.Literal('rejected'), Type.Literal('unpublished'),
+]);
+
+/** A log's content as an author or Archivist writes it. Every field is optional for a draft; the rules are `validateLogInput()`. */
+const logContentFields = {
+  title: Type.Optional(Type.String({ maxLength: 1000 })),
+  body: Type.Optional(Type.String({ maxLength: 10_000 })),
+  startDate: Type.Optional(Type.String({ maxLength: 20 })),
+  endDate: Type.Optional(Type.String({ maxLength: 20 })),
+  significance: Type.Optional(Type.String({ maxLength: 50 })),
+  eventType: Type.Optional(Type.String({ maxLength: 50 })),
+  galaxy: Type.Optional(Type.String({ maxLength: 100 })),
+  region: Type.Optional(Type.String({ maxLength: 1000 })),
+  system: Type.Optional(Type.String({ maxLength: 1000 })),
+  planet: Type.Optional(Type.String({ maxLength: 1000 })),
+  coordinates: Type.Optional(Type.String({ maxLength: 50 })),
+  planetIndex: Type.Optional(Nullable(Type.Integer())),
+  reportingTraveller: Type.Optional(Type.String({ maxLength: 1000, description: 'Ignored for Travellers: their logs carry their own Traveller name.' })),
+  mentionedTravellers: Type.Optional(Type.String({ maxLength: 5000, description: 'Comma-separated names.' })),
+  mentionedCivilizations: Type.Optional(Type.String({ maxLength: 5000, description: 'Comma-separated names.' })),
+  links: Type.Optional(Type.Array(Type.String({ maxLength: 5000 }), { maxItems: 10 })),
+  images: Type.Optional(Type.Array(Type.Object({
+    url: Type.String({ maxLength: 5000 }), caption: Type.String({ maxLength: 1000 }), credit: Type.String({ maxLength: 1000 }),
+  }, { additionalProperties: false }), { maxItems: 10 })),
+};
+
+export const LogCreateSchema = Type.Object(logContentFields, { additionalProperties: false });
+export const LogUpdateSchema = Type.Object({
+  version: Type.Integer({ minimum: 1, description: 'The version the change is based on; `409 conflict` when the log changed meanwhile.' }),
+  ...logContentFields,
+}, { additionalProperties: false });
+export const LogVersionSchema = Type.Object({ version: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });
+export const LogNoteSchema = Type.Object({
+  version: Type.Integer({ minimum: 1 }),
+  note: Type.Optional(Type.String({ maxLength: 5000, description: 'A review note for the author: required to request changes.' })),
+}, { additionalProperties: false });
+export const LogDeleteQuery = Type.Object({ version: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });
+
+export const LogEventSchema = Type.Object({
+  id: Uuid,
+  actorType: Type.Union([Type.Literal('member'), Type.Literal('admin'), Type.Literal('import')]),
+  actorName: Type.String({ description: 'The member\'s Traveller name, the Admin\'s username, or "Sheet import".' }),
+  action: Type.String({ description: 'imported, created, submitted, withdrawn, changes_requested, resubmitted, published, rejected, unpublished or edited.' }),
+  note: Type.String({ description: 'A review note, or empty.' }),
+  createdAt: Timestamp,
+});
+
+/** A log as its author, Archivists and the Admin see it. */
+export const MemberLogSchema = Type.Object({
+  id: Uuid,
+  status: LogStatusSchema,
+  version: Type.Integer(),
+  authorId: Nullable(Uuid),
+  authorName: Nullable(Type.String({ description: 'The author\'s Traveller name; null for imported logs and deleted members.' })),
+  imported: Type.Boolean(),
+  title: Type.String(),
+  body: Type.String(),
+  startDate: Type.String(),
+  endDate: Type.String(),
+  significance: Type.String(),
+  eventType: Type.String(),
+  galaxy: Type.String(),
+  region: Type.String(),
+  system: Type.String(),
+  planet: Type.String(),
+  coordinates: Type.String(),
+  planetIndex: Nullable(Type.Integer()),
+  reportingTraveller: Type.String(),
+  mentionedTravellers: Type.String(),
+  mentionedCivilizations: Type.String(),
+  links: Type.Array(Type.String(), { description: 'Link 1..5 by position; a position may be empty in imported logs.' }),
+  images: Type.Array(LogImageSchema),
+  sortKey: Nullable(Type.Integer({ description: 'The log\'s place in the published CSV, given at its first submission.' })),
+  submittedAt: Nullable(Timestamp),
+  publishedAt: Nullable(Timestamp),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  events: Type.Array(LogEventSchema, { description: 'The log\'s history, oldest first.' }),
+  actions: Type.Array(Type.String(), { description: 'What the caller may do now: edit, submit, withdraw, publish, requestChanges, reject, unpublish, delete.' }),
+});
+
+export const MemberLogResultSchema = Type.Object({ log: MemberLogSchema, notices: Type.Array(FieldErrorSchema) });
+export const MemberLogPageSchema = Type.Object({ items: Type.Array(MemberLogSchema), nextCursor: Nullable(Type.String()) });
+export const MemberLogListQuery = Type.Object({
+  scope: Type.Optional(Type.Union([Type.Literal('mine'), Type.Literal('queue')], { default: 'mine', description: '`mine`: the caller\'s logs, last changed first; `queue`: submitted logs, oldest first (Archivists).' })),
+  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
+  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+}, { additionalProperties: false });
+export const MemberLogCountsSchema = Type.Object({
+  changesRequested: Type.Integer({ description: 'The caller\'s logs whose reviewer asked for changes.' }),
+  review: Nullable(Type.Integer({ description: 'Submitted logs waiting for review; null for Travellers.' })),
+});

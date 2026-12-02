@@ -103,3 +103,53 @@ export interface ApiLog {
   /** When the log was published (ISO 8601 UTC). */
   publishedAt: string;
 }
+
+// ------------------------------------------------------------------ writing and review (#9)
+
+export interface LogEventView {
+  id: string;
+  actorType: 'member' | 'admin' | 'import';
+  actorName: string;
+  action: string;
+  note: string;
+  createdAt: string;
+}
+
+/** A log as its author, Archivists and the Admin see it (`GET /api/member/logs/{id}`). */
+export interface MemberLog {
+  id: string;
+  status: 'draft' | 'submitted' | 'changes_requested' | 'published' | 'rejected' | 'unpublished';
+  version: number;
+  authorId: string | null;
+  authorName: string | null;
+  imported: boolean;
+  title: string;
+  body: string;
+  startDate: string;
+  endDate: string;
+  significance: string;
+  eventType: string;
+  galaxy: string;
+  region: string;
+  system: string;
+  planet: string;
+  coordinates: string;
+  planetIndex: number | null;
+  reportingTraveller: string;
+  mentionedTravellers: string;
+  mentionedCivilizations: string;
+  links: string[];
+  images: ApiLogImage[];
+  sortKey: number | null;
+  submittedAt: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  events: LogEventView[];
+  actions: string[];
+}
+
+export interface MemberLogCounts {
+  changesRequested: number;
+  review: number | null;
+}

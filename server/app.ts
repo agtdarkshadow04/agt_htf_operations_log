@@ -14,6 +14,7 @@ import type { FieldError } from '../src/lib/errors';
 import type { PublicSettings } from '../src/lib/api';
 import { registerAdminRoutes } from './adminRoutes';
 import { iamStatus } from './iam';
+import { registerMemberLogRoutes } from './memberLogRoutes';
 import { registerMemberRoutes } from './memberRoutes';
 import { registerAuthentication } from './authentication';
 import { auditFailure, registerAudit, setAudit } from './audit';
@@ -334,6 +335,7 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
 
   await app.register(async (admin) => registerAdminRoutes(admin, context));
   registerMemberRoutes(app, context);
+  registerMemberLogRoutes(app, context);
 
   // ------------------------------------------------------------- built SPA
 

@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import type { ApiLog, MemberLog, MemberSession } from '../lib/api';
+import { roleAtLeast } from '../lib/api';
+import { ApiError } from '../lib/client';
+import type { FieldError } from '../lib/errors';
+import { errorText, fieldErrorText } from '../lib/errors';
+import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, splitNames } from '../lib/logFields';
+import { createLog, getMemberLog, transitionLog, updateLog } from '../lib/memberApi';
+import { LOG_LIMITS, validateLogInput } from '../lib/validation';
+import type { Translations } from '../translations';
+import { formatTranslation } from '../translations';
+import { LogCard, labelOf } from './LogCard';
+import { LogHistory } from './LogHistory';
+
+/** The form's state: every field as text, five link slots and three image slots. */
+interface FormState {
+  title: string; body: string; startDate: string; endDate: string; significance: string; eventType: string; galaxy: string;
+  region: string; system: string; planet: string; coordinates: string; planetIndex: string; reportingTraveller: string;
+  mentionedTravellers: string; mentionedCivilizations: string; links: string[]; images: { url: string; caption: string; credit: string }[];
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const emptyImages = () => [0, 1, 2].map(() => ({ url: '', caption: '', credit: '' }));
+
+function emptyForm(member: MemberSession): FormState {
+  return {
+    title: '', body: '', startDate: today(), endDate: '', significance: '', eventType: '', galaxy: DEFAULT_GALAXY, region: '',
+    system: '', planet: '', coordinates: '', planetIndex: '', reportingTraveller: member.displayName, mentionedTravellers: '',
+    mentionedCivilizations: '', links: ['', '', '', '', ''], images: emptyImages(),
+  };
+}
+
+function formOf(log: MemberLog): FormState {
+  const links = [...log.links, '', '', '', '', ''].slice(0, 5);
+  const images = [...log.images.map((image) => ({ ...image })), ...emptyImages()].slice(0, 3);
+  return {
+    title: log.title, body: log.body, startDate: log.startDate, endDate: log.endDate, significance: log.significance,
+    eventType: log.eventType, galaxy: log.galaxy, region: log.region, system: log.system, planet: log.planet,
+    coordinates: log.coordinates, planetIndex: log.planetIndex === null ? '' : String(log.planetIndex),
+    reportingTraveller: log.reportingTraveller, mentionedTravellers: log.mentionedTravellers,
+    mentionedCivilizations: log.mentionedCivilizations, links, images,
+  };
+}
+
+/** What the API takes: empty link and image slots dropped, the planet index a number or null. */
+function payloadOf(form: FormState): Record<string, unknown> {
+  const { planetIndex, links, images, ...rest } = form;
+  return {
+    ...rest,
+    planetIndex: planetIndex.trim() === '' ? null : Number(planetIndex),
+    links: links.map((link) => link.trim()).filter(Boolean),
+    images: images.filter((image) => image.url.trim() || image.caption.trim() || image.credit.trim()),
+  };
+}
+
+/** The log card as it will look on the feed. */
+function previewOf(form: FormState, t: Translations): ApiLog {
+  return {
+    id: 'preview', title: form.title.trim() || t.untitled, body: form.body, startDate: form.startDate, endDate: form.endDate,
+    significance: form.significance, eventType: form.eventType, galaxy: form.galaxy, region: form.region.trim(),
+    system: form.system.trim(), planet: form.planet.trim(), coordinates: form.coordinates, reportingTraveller: form.reportingTraveller.trim(),
+    mentionedTravellers: splitNames(form.mentionedTravellers), mentionedCivilizations: splitNames(form.mentionedCivilizations),
+    links: form.links.filter(Boolean), images: form.images.filter((image) => image.url.trim()), publishedAt: '',
+  };
+}
+
+const AUTOSAVE_MS = 2500;
+
+interface WritePageProps {
+  /** The log being edited, or null for a new one. */
+  id: string | null;
+  member: MemberSession;
+  translations: Translations;
+  locale: string;
+  offsetMinutes: number;
+  /** The new log's ID after its first save, for the address bar. */
+  onCreated: (id: string) => void;
+  /** After a submission: back to My logs with a status message. */
+  onDone: (message: string) => void;
+}
+
+/**
+ * `?page=write` (#9, docs/PLAN.md §6.1 item 3): one form with a live preview of the log card and a character counter.
+ * A draft is saved on the server as the author types; a log under review is saved with **Save changes**.
+ */
+export function WritePage({ id, member, translations: t, locale, offsetMinutes, onCreated, onDone }: WritePageProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [log, setLog] = useState<MemberLog | null>(null);
+  const [form, setForm] = useState<FormState>(() => emptyForm(member));
+  const [loading, setLoading] = useState(id !== null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [notices, setNotices] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const saving = useRef(false);
+  const reviewer = roleAtLeast(member.role, 'Archivist');
+
+  const labels: Record<string, string> = {
+    title: t.fieldTitle, body: t.fieldBody, startDate: t.fieldStartDate, endDate: t.fieldEndDate, significance: t.fieldSignificance,
+    eventType: t.fieldEventType, galaxy: t.fieldGalaxy, region: t.fieldRegion, system: t.fieldSystem, planet: t.fieldPlanet,
+    coordinates: t.galacticCoordinates, planetIndex: t.fieldPlanetIndex, reportingTraveller: t.fieldReportingTraveller,
+    mentionedTravellers: t.mentionedTravellers, mentionedCivilizations: t.mentionedCivilizations, links: t.links, images: t.fieldImages,
+  };
+  const labelFor = (field: string) => {
+    const [base, index, part] = field.split('.');
+    if (base === 'links' && index !== undefined) return formatTranslation(t.fieldLink, { number: Number(index) + 1 });
+    if (base === 'images' && index !== undefined) {
+      const name = formatTranslation(t.fieldImage, { number: Number(index) + 1 });
+      return part === 'caption' ? `${name} · ${t.fieldCaption}` : part === 'credit' ? `${name} · ${t.fieldCredit}` : name;
+    }
+    return labels[base] ?? field;
+  };
+  const showErrors = (errors: FieldError[]) =>
+    setFields(Object.fromEntries(errors.map((error) => [error.field, fieldErrorText(error, labelFor(error.field), t)])));
+
+  useEffect(() => {
+    if (id === null) { headingRef.current?.focus(); return undefined; }
+    const controller = new AbortController();
+    getMemberLog(id, controller.signal).then((loaded) => {
+      setLog(loaded);
+      setForm(formOf(loaded));
+      setLoading(false);
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setLoadError(error);
+      setLoading(false);
+    });
+    return () => controller.abort();
+    // Only the first load: later saves keep the form as typed.
+  }, []);
+
+  useEffect(() => {
+    if (!loading) headingRef.current?.focus();
+  }, [loading]);
+
+  const editable = log === null || log.actions.includes('edit');
+  const isDraft = log === null || log.status === 'draft';
+
+  /** Saves the form: creates the draft at its first save, then replaces it at its version. Returns the saved log. */
+  const save = useCallback(async (quiet: boolean): Promise<MemberLog | null> => {
+    if (saving.current) return null;
+    saving.current = true;
+    setFormError('');
+    try {
+      const result = log === null ? await createLog(payloadOf(form)) : await updateLog(log.id, log.version, payloadOf(form));
+      setLog(result.log);
+      setDirty(false);
+      setFields({});
+      setNotices(result.notices.map((notice) => fieldErrorText(notice, labelFor(notice.field), t)));
+      if (log === null) onCreated(result.log.id);
+      if (!quiet) setMessage(isDraft ? t.draftSaved : t.changesSaved);
+      return result.log;
+    } catch (error) {
+      if (error instanceof ApiError && error.fields?.length) showErrors(error.fields);
+      else setFormError(errorText(error, t));
+      return null;
+    } finally {
+      saving.current = false;
+    }
+  }, [log, form, isDraft]);
+
+  // Drafts are saved on the server a moment after the author stops typing.
+  useEffect(() => {
+    if (!dirty || !isDraft || !editable) return undefined;
+    const timer = setTimeout(() => void save(true).then((saved) => { if (saved) setMessage(t.draftSaved); }), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [dirty, form, isDraft, editable, save, t.draftSaved]);
+
+  const change = (next: Partial<FormState>) => {
+    setForm((current) => ({ ...current, ...next }));
+    setDirty(true);
+    setMessage('');
+  };
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage('');
+    if (!(log === null || log.actions.includes('submit'))) {
+      // A log under review: Save changes.
+      const result = validateLogInput(payloadOf(form));
+      if (!result.ok) { showErrors(result.errors); return; }
+      setBusy(true);
+      await save(false);
+      setBusy(false);
+      return;
+    }
+    // FE-6: the server's rules first; it stays the authority.
+    const result = validateLogInput(payloadOf(form));
+    if (!result.ok) { showErrors(result.errors); return; }
+    setBusy(true);
+    try {
+      const saved = dirty || log === null ? await save(true) : log;
+      if (!saved) return;
+      await transitionLog(saved, 'submit');
+      onDone(t.logSubmitted);
+    } catch (error) {
+      if (error instanceof ApiError && error.fields?.length) showErrors(error.fields);
+      else setFormError(errorText(error, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return <section className="write-page"><p className="loading-note" role="status">{t.loadingLog}</p></section>;
+  if (loadError) {
+    return (
+      <section className="write-page" aria-labelledby="write-title">
+        <h1 id="write-title" ref={headingRef} tabIndex={-1}>{t.logNotFoundHeading}</h1>
+        <p className="error-note" role="alert">{errorText(loadError, t)}</p>
+      </section>
+    );
+  }
+
+  const text = (name: keyof Omit<FormState, 'links' | 'images'>, label: string, extra: { help?: string; required?: boolean; maxLength?: number; type?: string; readOnly?: boolean } = {}) => (
+    <Field label={label} error={fields[name]} help={extra.help}>
+      <input type={extra.type ?? 'text'} name={name} value={form[name]} maxLength={extra.maxLength} readOnly={extra.readOnly}
+        aria-readonly={extra.readOnly} required={extra.required} onChange={(change_) => change({ [name]: change_.target.value })} />
+    </Field>
+  );
+  const select = (name: 'significance' | 'eventType' | 'galaxy', label: string, options: readonly string[], display: (value: string) => string) => (
+    <Field label={label} error={fields[name]}>
+      <select name={name} value={form[name]} required onChange={(change_) => change({ [name]: change_.target.value })}>
+        {name !== 'galaxy' && <option value="">{t.chooseOption}</option>}
+        {options.map((option) => <option key={option} value={option}>{display(option)}</option>)}
+      </select>
+    </Field>
+  );
+  const bodyLength = [...form.body].length;
+  // The author submits a draft, and resubmits after changes were requested or the log was rejected.
+  const canSubmit = log === null || log.actions.includes('submit');
+  const resubmit = log !== null && (log.status === 'changes_requested' || log.status === 'rejected');
+
+  return (
+    <section className="write-page" aria-labelledby="write-title">
+      <p className="eyebrow">{log ? (t as Record<string, string>)[`status.${log.status}`] : t.statusNew}</p>
+      <h1 id="write-title" ref={headingRef} tabIndex={-1}>{log ? t.editHeading : t.writeHeading}</h1>
+      {!editable && <p className="admin-notice" role="status">{t.readOnlyLog}</p>}
+      <div role="status" className="write-status">{message && <p className="success-note">{message}</p>}</div>
+      {formError && <p className="error-note" role="alert">{formError}</p>}
+      <div className="write-layout">
+        <form className="write-form" noValidate onSubmit={(event) => void submit(event)} aria-label={log ? t.editHeading : t.writeHeading}>
+          <fieldset disabled={!editable || busy}>
+            {text('title', t.fieldTitle, { help: t.titleHelp, required: true, maxLength: LOG_LIMITS.title })}
+            <Field label={t.fieldBody} error={fields.body} help={formatTranslation(t.bodyCounter, { count: bodyLength, max: LOG_LIMITS.body })}>
+              <textarea name="body" rows={10} value={form.body} required onChange={(change_) => change({ body: change_.target.value })} />
+            </Field>
+            <div className="write-row">
+              {text('startDate', t.fieldStartDate, { type: 'date', required: true })}
+              {text('endDate', t.fieldEndDate, { type: 'date' })}
+            </div>
+            <div className="write-row">
+              {select('significance', t.fieldSignificance, SIGNIFICANCES, (value) => labelOf(t, 'significance', value))}
+              {select('eventType', t.fieldEventType, EVENT_TYPES, (value) => labelOf(t, 'eventType', value))}
+            </div>
+            {select('galaxy', t.fieldGalaxy, GALAXIES, (value) => value)}
+            <div className="write-row">
+              {text('region', t.fieldRegion, { maxLength: LOG_LIMITS.place })}
+              {text('system', t.fieldSystem, { maxLength: LOG_LIMITS.place })}
+              {text('planet', t.fieldPlanet, { maxLength: LOG_LIMITS.place })}
+            </div>
+            <div className="write-row">
+              {text('coordinates', t.galacticCoordinates, { help: t.coordinatesHelp, maxLength: 19 })}
+              {text('planetIndex', t.fieldPlanetIndex, { help: t.planetIndexHelp, type: 'number' })}
+            </div>
+            {text('reportingTraveller', t.fieldReportingTraveller, {
+              readOnly: !reviewer, maxLength: LOG_LIMITS.traveller, required: true,
+              help: reviewer ? t.reportingTravellerHelp : t.reportingTravellerFixed,
+            })}
+            {text('mentionedTravellers', t.mentionedTravellers, { help: t.namesHelp, maxLength: LOG_LIMITS.names })}
+            {text('mentionedCivilizations', t.mentionedCivilizations, { help: t.namesHelp, maxLength: LOG_LIMITS.names })}
+            <fieldset className="write-group">
+              <legend>{t.links}</legend>
+              {form.links.map((link, index) => (
+                <Field key={index} label={formatTranslation(t.fieldLink, { number: index + 1 })} error={fields[`links.${index}`]}>
+                  <input type="url" value={link} maxLength={LOG_LIMITS.link}
+                    onChange={(change_) => change({ links: form.links.map((value, at) => (at === index ? change_.target.value : value)) })} />
+                </Field>
+              ))}
+            </fieldset>
+            <fieldset className="write-group">
+              <legend>{t.fieldImages}</legend>
+              <p className="field-help">{t.imagesHelp}</p>
+              {form.images.map((image, index) => {
+                const set = (key: 'url' | 'caption' | 'credit', value: string) =>
+                  change({ images: form.images.map((current, at) => (at === index ? { ...current, [key]: value } : current)) });
+                const name = formatTranslation(t.fieldImage, { number: index + 1 });
+                return (
+                  <div key={index} className="write-image">
+                    <Field label={`${name} · ${t.fieldImageUrl}`} error={fields[`images.${index}.url`]}>
+                      <input type="url" value={image.url} maxLength={LOG_LIMITS.link} onChange={(change_) => set('url', change_.target.value)} />
+                    </Field>
+                    <div className="write-row">
+                      <Field label={`${name} · ${t.fieldCaption}`} error={fields[`images.${index}.caption`]}>
+                        <input value={image.caption} maxLength={LOG_LIMITS.caption} onChange={(change_) => set('caption', change_.target.value)} />
+                      </Field>
+                      <Field label={`${name} · ${t.fieldCredit}`} error={fields[`images.${index}.credit`]}>
+                        <input value={image.credit} maxLength={LOG_LIMITS.caption} onChange={(change_) => set('credit', change_.target.value)} />
+                      </Field>
+                    </div>
+                  </div>
+                );
+              })}
+            </fieldset>
+            {notices.length > 0 && <ul className="write-notices">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>}
+            <div className="form-actions">
+              {canSubmit && (
+                <button className="button button-secondary" type="button" onClick={() => void save(false)}>{isDraft ? t.saveDraft : t.saveChanges}</button>
+              )}
+              <button className="button button-primary" type="submit">
+                {canSubmit ? (resubmit ? t.resubmit : t.submitForReview) : t.saveChanges}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+        <aside className="write-preview" aria-labelledby="write-preview-title">
+          <h2 id="write-preview-title">{t.preview}</h2>
+          <LogCard log={previewOf(form, t)} locale={locale} translations={t} onOpen={() => {}} preview />
+        </aside>
+      </div>
+      {log && <LogHistory events={log.events} translations={t} locale={locale} offsetMinutes={offsetMinutes} />}
+    </section>
+  );
+}
+
+/** A labelled control with its help and error outside the label (A11Y-5). */
+function Field({ label, error, help, children }: { label: string; error?: string; help?: string; children: ReactNode }) {
+  return (
+    <div className="text-field">
+      <label className="field">
+        <span>{label}</span>
+        {children}
+      </label>
+      {help && <small className="field-help">{help}</small>}
+      {error && <small className="field-error">{error}</small>}
+    </div>
+  );
+}

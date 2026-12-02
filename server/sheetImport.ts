@@ -9,7 +9,7 @@ import { readSheet } from '../src/lib/sheetImport';
 import type { Db } from './db';
 import { HttpError } from './http';
 import type { UploadedFile } from './http';
-import { existingImportKeys, insertLog, nextSortKey } from './repository';
+import { existingImportKeys, insertLog, insertLogEvent, nextSortKey } from './repository';
 
 /** At most 1 MiB per file (the sheet's whole archive is about 15 KB). */
 export const IMPORT_MAX_BYTES = 1024 * 1024;
@@ -124,7 +124,7 @@ export function runImport(db: Db, text: string): ImportReport {
     let sortKey = nextSortKey(db);
     for (const row of planned.rows) {
       if (row.outcome !== 'new') continue;
-      insertLog(db, {
+      const id = insertLog(db, {
         ...row.log,
         links: withoutTrailingEmpty([...row.log.links], (link) => link === ''),
         images: withoutTrailingEmpty(row.log.images.map((image) => ({ ...image })),
@@ -135,8 +135,9 @@ export function runImport(db: Db, text: string): ImportReport {
         submittedAt: now,
         publishedAt: row.status === 'published' ? now : null,
         importKey: row.key,
-        adminNote: row.adminNote,
       });
+      // The sheet's Admin Notes become the private note of the log's first event (#9).
+      insertLogEvent(db, id, { actorType: 'import', actorId: null, actorName: 'Sheet import', action: 'imported', note: row.adminNote });
       sortKey += 1;
     }
   })();
