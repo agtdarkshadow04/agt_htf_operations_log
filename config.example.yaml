@@ -52,6 +52,30 @@
     # max: 120
     # windowMinutes: 15
 
+# AGT sign-in: members sign in with their AGT account through AGT IAM
+# (README: AGT sign-in). Off by default; while it is off the server makes no
+# outbound request. The App ID's API key goes in .env as
+# AGT_HTF_OPERATIONS_LOG_IAM_API_KEY, never here.
+# iam:
+  # On or off; can also be switched in the dashboard unless set here.
+  # enabled: false
+  # AGT IAM's address: https:// (http:// only for a loopback host).
+  # baseUrl: https://iam.example.org
+  # The App ID registered in AGT IAM for this app.
+  # appId: app00
+  # Seconds to wait for AGT IAM's answer.
+  # timeoutSeconds: 10
+  # The role of a tier roleMap does not list.
+  # defaultRole: Traveller
+  # IAM tier (as AGT IAM sends it, case included) → role. NOACCESS never
+  # signs in, and no tier ever makes anyone the installation Admin.
+  # roleMap:
+    # READ: Traveller
+    # WRITE: Traveller
+    # SUBADMIN1: Archivist
+    # SUBADMIN2: Archivist
+    # ADMIN: Archivist
+
 # ---------------------------------------------------------------------------
 # The settings below can also be edited in the admin dashboard, unless they
 # are defined here.

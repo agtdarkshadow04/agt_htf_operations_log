@@ -9,6 +9,7 @@ import type { AppContext } from './context';
 import { SCHEMA_VERSION } from './db';
 import type { Migration } from './db';
 import { LOG_SCHEMA_VERSION } from './logs';
+import { iamMissingName, iamStatus } from './iam';
 import { getAdmin } from './repository';
 
 export interface StartupInfo {
@@ -74,6 +75,13 @@ export function logStartup(log: FastifyBaseLogger, context: AppContext, info: St
     log.info({ source: 'config' }, 'No admin account exists yet. Open /admin and use AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD to create it.');
   } else {
     log.warn({ source: 'config' }, 'No admin account exists and AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD is not set. Set it in .env and restart to create the admin account.');
+  }
+
+  // IAM-1: AGT sign-in is on but cannot work; name what is missing, never a value.
+  const iam = iamStatus(context);
+  if (iam.enabled && !iam.available) {
+    log.warn({ source: 'config', missing: iam.missing.map(iamMissingName) },
+      `AGT sign-in is on but not available: set ${iam.missing.map(iamMissingName).join(', ')}.`);
   }
 
   log.info({

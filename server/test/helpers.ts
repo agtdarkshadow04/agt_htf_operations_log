@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,7 +9,9 @@ import type { AppContext } from '../context';
 import { OperationLock, asOperationOwner } from '../dataWrite';
 import { openDatabase } from '../db';
 import { LogStore } from '../logs';
-import { insertLog } from '../repository';
+import { insertLocalMember, insertLog } from '../repository';
+import { hashPassword } from '../passwords';
+import type { AdminMember, MemberRole } from '../../src/lib/api';
 import type { StoredLog } from '../repository';
 import { writeZip } from '../zip';
 import { parseCsv } from '../../src/lib/csv';
@@ -26,7 +29,7 @@ export interface TestServer {
 }
 
 export async function createTestServer(
-  options: { config?: string; setupPassword?: string | null; staticDir?: string; version?: string } = {},
+  options: { config?: string; setupPassword?: string | null; staticDir?: string; version?: string; iamApiKey?: string | null } = {},
 ): Promise<TestServer> {
   const dir = mkdtempSync(path.join(tmpdir(), 'htf-test-'));
   const configText = options.config ?? '';
@@ -37,6 +40,7 @@ export async function createTestServer(
     db: openDatabase(config.databaseFile),
     logs: LogStore.open(config.logDatabaseFile),
     setupPassword: options.setupPassword === undefined ? SETUP_PASSWORD : options.setupPassword,
+    iamApiKey: options.iamApiKey ?? null,
     version: options.version ?? 'test',
     operation: new OperationLock(),
   };
@@ -157,4 +161,24 @@ export function goldenLogs(): StoredLog[] {
       sortKey: index + 1,
     });
   });
+}
+
+// ------------------------------------------------------------------ members (#6)
+
+export const MEMBER_PASSWORD = 'member password 1234';
+
+/** Creates a local member directly, as the Members tab would. */
+export async function createMember(server: TestServer, overrides: { username?: string; displayName?: string; role?: MemberRole; password?: string } = {}): Promise<AdminMember> {
+  const input = { username: 'traveller1', displayName: 'Traveller One', role: 'Traveller' as MemberRole, password: MEMBER_PASSWORD, ...overrides };
+  const passwordHash = await hashPassword(input.password);
+  return asOperationOwner(() => insertLocalMember(server.context.db, {
+    id: randomUUID(), username: input.username, displayName: input.displayName, role: input.role, passwordHash,
+  }));
+}
+
+/** Signs a local member in and returns their cookie. */
+export async function memberCookie(server: TestServer, username = 'traveller1', password = MEMBER_PASSWORD): Promise<string> {
+  const response = await server.app.inject({ method: 'POST', url: '/api/member/login', headers: CSRF, payload: { username, password } });
+  if (response.statusCode !== 200) throw new Error(`Member sign-in failed: ${response.body}`);
+  return cookieFrom(response);
 }

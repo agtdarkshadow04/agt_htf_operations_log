@@ -12,6 +12,50 @@ export interface PublicSettings {
   maintainerUrl: string;
   /** The main HTF website (`site.htfUrl`). */
   htfUrl: string;
+  /** AGT sign-in (IAM-1): `signIn` while it is on and configured. */
+  iam: { signIn: boolean };
+}
+
+// ------------------------------------------------------------------ members (spec §9.4, #6)
+
+/** Member roles, least powerful first (MEM-1): Travellers write logs, Archivists also review and publish them. */
+export const MEMBER_ROLES = ['Traveller', 'Archivist'] as const;
+export type MemberRole = (typeof MEMBER_ROLES)[number];
+
+export const isMemberRole = (value: unknown): value is MemberRole => (MEMBER_ROLES as readonly unknown[]).includes(value);
+
+/** True when `role` is `minimum` or more powerful. The server authorizes every member route with it (MEM-1). */
+export function roleAtLeast(role: MemberRole, minimum: MemberRole): boolean {
+  return MEMBER_ROLES.indexOf(role) >= MEMBER_ROLES.indexOf(minimum);
+}
+
+export type AuthSource = 'local' | 'agt_iam';
+
+/** The signed-in member (MEM-6). An AGT member's `username` is their Traveller Name. */
+export interface MemberSession {
+  id: string;
+  username: string;
+  /** The member's Traveller name: the Reporting Traveller of their logs. */
+  displayName: string;
+  role: MemberRole;
+  authSource: AuthSource;
+}
+
+/** A member as the Admin sees them (MEM-7). */
+export interface AdminMember extends MemberSession {
+  isActive: boolean;
+  /** AGT members only (IAM-7). */
+  agtTravellerId: string | null;
+  iamPermission: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** AGT sign-in's status for the Admin (IAM-1). */
+export interface IamStatus {
+  enabled: boolean;
+  available: boolean;
+  missing: ('baseUrl' | 'appId' | 'apiKey')[];
 }
 
 export interface Page<T> {

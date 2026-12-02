@@ -54,3 +54,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   importing the sheet reproduces its published CSV byte for byte. Importing the same file again adds nothing.
   `POST /api/admin/import`, rate limited by `rateLimits.adminUploads`.
 - Wide admin tables scroll inside their panel instead of widening the page on narrow screens.
+- **Members and AGT sign-in** ([#6](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/6)):
+  - **Roles:** Travellers write logs; Archivists also review and publish them. A member's Traveller name is the
+    Reporting Traveller of their logs.
+  - **Members tab** in the admin dashboard: create local members (username, Traveller name, role, password), search,
+    edit, deactivate, set passwords and delete. Changing a role, deactivating and setting a password sign the member out.
+  - **Sign-in page** (`/?page=login`) and an account button in the header with the member's details, the password
+    change and Sign out.
+  - **AGT sign-in** (off by default): members sign in with their AGT account through AGT IAM. New `config.yaml` keys
+    `iam.baseUrl`, `iam.appId`, `iam.timeoutSeconds`, `iam.defaultRole` and `iam.roleMap`, the dashboard setting
+    `iam.enabled`, and the secret `AGT_HTF_OPERATIONS_LOG_IAM_API_KEY`. Settings shows whether it works.
+  - **API:** `POST /api/member/login`, `POST /api/member/iam/login`, `POST /api/member/logout`,
+    `GET /api/member/session`, `POST /api/member/password`, `/api/admin/members` and `GET /api/admin/iam`;
+    `GET /api/settings/public` gains `iam.signIn`.
+  - Backups include members and their password hashes, never their sessions; a restore signs every member out.

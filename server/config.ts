@@ -4,6 +4,8 @@ import { Type } from '@sinclair/typebox';
 import type { Static, TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import { parseDocument } from 'yaml';
+import { MEMBER_ROLES } from '../src/lib/api';
+import type { MemberRole } from '../src/lib/api';
 const HttpUrl = Type.String({ pattern: '^https?://', maxLength: 2000 });
 const PositiveInt = (maximum: number) => Type.Integer({ minimum: 1, maximum });
 /** The footer's "Maintained by" name; empty hides the credit. */
@@ -15,6 +17,7 @@ const LOG_LIMITS = {
   auditRetentionDays: Type.Integer({ minimum: 30, maximum: 3650 }),
   auditMaxEntries: Type.Integer({ minimum: 10_000, maximum: 10_000_000 }),
 };
+const MemberRoleSchema = Type.Union([Type.Literal('Traveller'), Type.Literal('Archivist')]) satisfies { anyOf: { const: (typeof MEMBER_ROLES)[number] }[] };
 const RateLimit = Type.Object({
   max: Type.Optional(PositiveInt(10_000)),
   windowMinutes: Type.Optional(PositiveInt(1440)),
@@ -61,6 +64,14 @@ export const ConfigFileSchema = Type.Object({
     maxUncompressedBytes: Type.Optional(Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 })),
     maxEntries: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000 })),
   }, { additionalProperties: false })),
+  iam: Type.Optional(Type.Object({
+    enabled: Type.Optional(Type.Boolean()),
+    baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+    appId: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
+    defaultRole: Type.Optional(MemberRoleSchema),
+    roleMap: Type.Optional(Type.Record(Type.String({ minLength: 1, maxLength: 200 }), MemberRoleSchema)),
+  }, { additionalProperties: false })),
   logs: Type.Optional(Type.Object({
     serverRetentionDays: Type.Optional(LOG_LIMITS.serverRetentionDays),
     serverMaxEntries: Type.Optional(LOG_LIMITS.serverMaxEntries),
@@ -88,6 +99,7 @@ export const EDITABLE_SETTINGS = {
   'backup.maxZipBytes': { schema: Type.Integer({ minimum: 1024, maximum: 2 * 1024 ** 3 }), default: 200 * 1024 ** 2, description: 'Maximum size of a backup ZIP upload in bytes.' },
   'backup.maxUncompressedBytes': { schema: Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 }), default: 1024 ** 3, description: 'Maximum total uncompressed size of a backup ZIP in bytes.' },
   'backup.maxEntries': { schema: Type.Integer({ minimum: 1, maximum: 100_000 }), default: 10_000, description: 'Maximum number of entries in a backup ZIP.' },
+  'iam.enabled': { schema: Type.Boolean(), default: false, description: 'AGT sign-in: members sign in with their AGT account through AGT IAM. Needs iam.baseUrl, iam.appId and AGT_HTF_OPERATIONS_LOG_IAM_API_KEY.' },
   'logs.serverRetentionDays': { schema: LOG_LIMITS.serverRetentionDays, default: 30, description: 'Days server log entries are kept (1–3650).' },
   'logs.serverMaxEntries': { schema: LOG_LIMITS.serverMaxEntries, default: 100_000, description: 'Maximum number of server log entries; the oldest are deleted first.' },
   'logs.auditRetentionDays': { schema: LOG_LIMITS.auditRetentionDays, default: 365, description: 'Days audit log entries are kept (at least 30).' },
@@ -116,6 +128,37 @@ export interface ResolvedConfig {
   sessionTtlHours: number;
   secureCookie: boolean | 'auto';
   rateLimits: Record<'login' | 'setup' | 'adminUploads', { max: number; windowMinutes: number }>;
+  /** AGT sign-in (IAM-1); `iam.enabled` is a dashboard setting. */
+  iam: {
+    baseUrl: string | null;
+    appId: string | null;
+    timeoutSeconds: number;
+    defaultRole: MemberRole;
+    roleMap: Record<string, MemberRole>;
+  };
+}
+
+/** True for `localhost`, `127.0.0.0/8` and `::1` (IAM-2). */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return host === 'localhost' || host === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
+/** `iam.baseUrl` (IAM-2, CFG-3): `https://`, or `http://` to a loopback host; no credentials, query or fragment. */
+export function checkIamBaseUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError('Invalid config.yaml: iam.baseUrl is not a URL.');
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopbackHost(url.hostname))) {
+    throw new ConfigError('Invalid config.yaml: iam.baseUrl must use https:// (http:// only for a loopback host).');
+  }
+  if (url.username || url.password || url.search || url.hash || value.includes('?') || value.includes('#')) {
+    throw new ConfigError('Invalid config.yaml: iam.baseUrl must not contain credentials, a query or a fragment.');
+  }
+  return value;
 }
 
 export class ConfigError extends Error {}
@@ -189,6 +232,13 @@ export function resolveConfig(
       login: rate(file.rateLimits?.login, 10, 15),
       setup: rate(file.rateLimits?.setup, 10, 15),
       adminUploads: rate(file.rateLimits?.adminUploads, 120, 15),
+    },
+    iam: {
+      baseUrl: file.iam?.baseUrl === undefined ? null : checkIamBaseUrl(file.iam.baseUrl),
+      appId: file.iam?.appId ?? null,
+      timeoutSeconds: file.iam?.timeoutSeconds ?? 10,
+      defaultRole: file.iam?.defaultRole ?? 'Traveller',
+      roleMap: file.iam?.roleMap ?? {},
     },
   };
 }

@@ -5,6 +5,7 @@ import type { Database as SqliteDatabase } from 'better-sqlite3';
 import initialSchema from './migrations/0001_initial.sql';
 import logs from './migrations/0002_logs.sql';
 import sheetImport from './migrations/0003_sheet_import.sql';
+import members from './migrations/0004_members.sql';
 
 export type Db = SqliteDatabase;
 
@@ -15,12 +16,14 @@ export const MIGRATIONS: Migration[] = [
   { version: 1, name: '0001_initial', sql: initialSchema },
   { version: 2, name: '0002_logs', sql: logs },
   { version: 3, name: '0003_sheet_import', sql: sheetImport },
+  { version: 4, name: '0004_members', sql: members },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 export const EXPECTED_TABLES = [
   'settings', 'admin', 'sessions', 'app_secrets', 'logs', 'log_links', 'log_images', 'log_names', 'logs_fts',
+  'members', 'member_sessions',
 ];
 
 export function schemaVersion(db: Db): number {

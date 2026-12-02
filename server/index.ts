@@ -54,6 +54,7 @@ async function main() {
     db,
     logs,
     setupPassword: setupPassword.value,
+    iamApiKey: process.env.AGT_HTF_OPERATIONS_LOG_IAM_API_KEY?.trim() || null,
     operation: new OperationLock(),
     version: appVersion(root),
   };

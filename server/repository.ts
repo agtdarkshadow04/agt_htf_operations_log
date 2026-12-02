@@ -1,6 +1,6 @@
 /** All SQL of the main database (SRV-4), parameterized. Every function that writes calls `assertDataWrite()` (BAK-8). */
 import { randomUUID } from 'node:crypto';
-import type { ApiLog, ApiLogImage } from '../src/lib/api';
+import type { AdminMember, ApiLog, ApiLogImage, AuthSource, MemberRole, MemberSession } from '../src/lib/api';
 import { normalizeName, splitNames } from '../src/lib/logFields';
 import type { CsvLog } from '../src/lib/processedLogsCsv';
 import type { Db } from './db';
@@ -258,7 +258,8 @@ export function nextSortKey(db: Db): number {
 
 /** Rows per content table, for the restore report. */
 export function contentCounts(db: Db): Record<string, number> {
-  return { logs: (db.prepare('SELECT count(*) AS n FROM logs').get() as { n: number }).n };
+  const count = (table: 'logs' | 'members') => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+  return { logs: count('logs'), members: count('members') };
 }
 
 interface CsvLogRow extends Omit<LogRow, 'published_at'> { sort_key: number | null }
@@ -288,4 +289,163 @@ export function listCsvLogs(db: Db): CsvLog[] {
       coordinates: row.coordinates, mentionedCivilizations: row.mentioned_civilizations, links, images,
     };
   });
+}
+
+// ---------------------------------------------------------------- members (#6, spec §9.4, §9.5)
+// Writing a member is a data write (BAK-8); session rows are not, so the session functions do not call
+// assertDataWrite(). Callers validate and normalize input first.
+
+interface MemberRow {
+  id: string;
+  auth_source: AuthSource;
+  username: string | null;
+  display_name: string;
+  password_hash: string | null;
+  role: MemberRole;
+  is_active: number;
+  iam_traveller_id: string | null;
+  iam_traveller_name: string | null;
+  iam_permission: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function toMember(row: MemberRow): AdminMember {
+  return {
+    id: row.id,
+    // MEM-6: an AGT member's username is their Traveller Name.
+    username: row.auth_source === 'agt_iam' ? row.iam_traveller_name ?? row.display_name : row.username ?? '',
+    displayName: row.display_name,
+    role: row.role,
+    authSource: row.auth_source,
+    isActive: row.is_active === 1,
+    agtTravellerId: row.iam_traveller_id,
+    iamPermission: row.iam_permission,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** What `GET /api/member/session` returns (MEM-6). */
+export function toMemberSession(member: AdminMember): MemberSession {
+  const { id, username, displayName, role, authSource } = member;
+  return { id, username, displayName, role, authSource };
+}
+
+export function getMember(db: Db, id: string): AdminMember | null {
+  const row = db.prepare('SELECT * FROM members WHERE id = ?').get(id) as MemberRow | undefined;
+  return row ? toMember(row) : null;
+}
+
+export function memberUsernameTaken(db: Db, username: string): boolean {
+  return db.prepare('SELECT 1 FROM members WHERE username = ?').get(username) !== undefined;
+}
+
+/** A local member's account and password hash, by username (stored lowercase) or ID, active or not. */
+export function localMemberCredentials(db: Db, by: { username: string } | { id: string }): { member: AdminMember; passwordHash: string } | null {
+  const row = ('username' in by
+    ? db.prepare("SELECT * FROM members WHERE username = ? AND auth_source = 'local'").get(by.username)
+    : db.prepare("SELECT * FROM members WHERE id = ? AND auth_source = 'local'").get(by.id)) as MemberRow | undefined;
+  return row ? { member: toMember(row), passwordHash: row.password_hash! } : null;
+}
+
+export interface MemberPagePosition { createdAt: string; id: string }
+
+/** One page of members, newest first, the ID breaking ties (API-8). `search` matches usernames and Traveller names. */
+export function listMembers(db: Db, options: { limit: number; after: MemberPagePosition | null; search: string }):
+  { members: AdminMember[]; more: boolean } {
+  const conditions: string[] = [];
+  const values: (string | number)[] = [];
+  if (options.after) {
+    conditions.push('(created_at < ? OR (created_at = ? AND id < ?))');
+    values.push(options.after.createdAt, options.after.createdAt, options.after.id);
+  }
+  if (options.search) {
+    const pattern = `%${options.search.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+    conditions.push("(username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR iam_traveller_name LIKE ? ESCAPE '\\')");
+    values.push(pattern, pattern, pattern);
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = db.prepare(`SELECT * FROM members ${where} ORDER BY created_at DESC, id DESC LIMIT ?`).all(...values, options.limit + 1) as MemberRow[];
+  return { members: rows.slice(0, options.limit).map(toMember), more: rows.length > options.limit };
+}
+
+export function insertLocalMember(db: Db, input: { id: string; username: string; displayName: string; role: MemberRole; passwordHash: string }): AdminMember {
+  assertDataWrite('insertLocalMember()');
+  const at = now();
+  db.prepare(`INSERT INTO members (id, auth_source, username, display_name, password_hash, role, is_active, created_at, updated_at)
+    VALUES (?, 'local', ?, ?, ?, ?, 1, ?, ?)`).run(input.id, input.username, input.displayName, input.passwordHash, input.role, at, at);
+  return getMember(db, input.id)!;
+}
+
+/** The Admin-editable fields of a member (MEM-7). */
+export function updateMember(db: Db, id: string, input: { displayName: string; role: MemberRole; isActive: boolean }): AdminMember {
+  assertDataWrite('updateMember()');
+  db.prepare('UPDATE members SET display_name = ?, role = ?, is_active = ?, updated_at = ? WHERE id = ?')
+    .run(input.displayName, input.role, input.isActive ? 1 : 0, now(), id);
+  return getMember(db, id)!;
+}
+
+export function updateMemberPassword(db: Db, id: string, passwordHash: string): void {
+  assertDataWrite('updateMemberPassword()');
+  db.prepare('UPDATE members SET password_hash = ?, updated_at = ? WHERE id = ?').run(passwordHash, now(), id);
+}
+
+/** Deletes a member; their sessions go with them (`ON DELETE CASCADE`). Logs keep their Reporting Traveller text. */
+export function deleteMember(db: Db, id: string): void {
+  assertDataWrite('deleteMember()');
+  db.prepare('DELETE FROM members WHERE id = ?').run(id);
+}
+
+/** An AGT member by traveller ID, active or not (IAM-7). */
+export function iamMember(db: Db, travellerId: string): AdminMember | null {
+  const row = db.prepare("SELECT * FROM members WHERE iam_traveller_id = ? AND auth_source = 'agt_iam'").get(travellerId) as MemberRow | undefined;
+  return row ? toMember(row) : null;
+}
+
+export interface IamMemberInput { travellerId: string; travellerName: string; permission: string; role: MemberRole }
+
+/** Creates an AGT member at their first sign-in, or refreshes their name, tier and role (IAM-7). */
+export function upsertIamMember(db: Db, id: string, input: IamMemberInput, existing: boolean): AdminMember {
+  assertDataWrite('upsertIamMember()');
+  const at = now();
+  if (existing) {
+    db.prepare(`UPDATE members SET display_name = ?, role = ?, iam_traveller_name = ?, iam_permission = ?, iam_synced_at = ?, updated_at = ?
+      WHERE id = ?`).run(input.travellerName, input.role, input.travellerName, input.permission, at, at, id);
+  } else {
+    db.prepare(`INSERT INTO members (id, auth_source, username, display_name, password_hash, role, is_active, iam_traveller_id,
+      iam_traveller_name, iam_permission, iam_synced_at, created_at, updated_at) VALUES (?, 'agt_iam', NULL, ?, NULL, ?, 1, ?, ?, ?, ?, ?, ?)`)
+      .run(id, input.travellerName, input.role, input.travellerId, input.travellerName, input.permission, at, at, at);
+  }
+  return getMember(db, id)!;
+}
+
+/** Stores a member session (MEM-4) and purges the expired ones. */
+export function insertMemberSession(db: Db, tokenHash: string, memberId: string, expiresAt: Date): void {
+  const at = now();
+  db.prepare('DELETE FROM member_sessions WHERE expires_at <= ?').run(at);
+  db.prepare('INSERT INTO member_sessions (token_hash, member_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
+    .run(tokenHash, memberId, expiresAt.toISOString(), at);
+}
+
+/** The active member of an unexpired session, or null (MEM-4). */
+export function memberForSession(db: Db, tokenHash: string): AdminMember | null {
+  const row = db.prepare(`SELECT members.* FROM member_sessions JOIN members ON members.id = member_sessions.member_id
+    WHERE member_sessions.token_hash = ? AND member_sessions.expires_at > ? AND members.is_active = 1`).get(tokenHash, now()) as MemberRow | undefined;
+  return row ? toMember(row) : null;
+}
+
+export function deleteMemberSession(db: Db, tokenHash: string): void {
+  db.prepare('DELETE FROM member_sessions WHERE token_hash = ?').run(tokenHash);
+}
+
+/** AUTH-4: ends every session of a member, or every one but `except`. */
+export function deleteMemberSessions(db: Db, memberId: string, except?: string): void {
+  if (except) db.prepare('DELETE FROM member_sessions WHERE member_id = ? AND token_hash <> ?').run(memberId, except);
+  else db.prepare('DELETE FROM member_sessions WHERE member_id = ?').run(memberId);
+}
+
+/** IAM-8: turning AGT sign-in off ends every AGT member's sessions. */
+export function deleteIamMemberSessions(db: Db): void {
+  db.prepare("DELETE FROM member_sessions WHERE member_id IN (SELECT id FROM members WHERE auth_source = 'agt_iam')").run();
 }

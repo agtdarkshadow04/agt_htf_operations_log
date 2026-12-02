@@ -79,7 +79,7 @@ test.describe('admin dashboard', () => {
       await page.goto('/admin');
       const tabs = page.getByRole('tab');
       await expect(tabs.first()).toBeVisible();
-      await expect(tabs).toHaveText(['Settings', /Server log/, 'Audit log', 'Import', 'Backup & restore', 'Account']);
+      await expect(tabs).toHaveText(['Members', 'Settings', /Server log/, 'Audit log', 'Import', 'Backup & restore', 'Account']);
       const count = await tabs.count();
       for (let index = 0; index < count; index += 1) {
         const tab = tabs.nth(index);

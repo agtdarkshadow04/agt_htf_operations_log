@@ -7,7 +7,7 @@ Sheet: members will write logs, Archivists review and publish them, and the app 
 sheet's ProcessedLogs format so the AGT History App keeps reading them. The full plan, with every decision taken with
 the maintainer, is [`docs/PLAN.md`](docs/PLAN.md); the work is tracked in #2, one sub-issue per step. This branch of
 work has the skeleton (#4), the HTF theme (#5), the log data model with the public feed (#7), the published CSV
-(#8) and the sheet import (#11); no members, writing or review yet.
+(#8), the sheet import (#11), and members with AGT sign-in (#6); no writing or review yet.
 
 **Database: SQLite** (`better-sqlite3`, DATA-2): a few HTF writers, one process, no need for PostgreSQL features.
 The server opens `storage.dataDir/storage.databaseFile` (default `data/agt-htf-operations-log.sqlite`) and applies
@@ -63,34 +63,37 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
 | `docs/PLAN.md` | The development plan: decisions, data model, the CSV contract, features, deviations to come, steps |
 | `CHANGELOG.md` | Release notes (Keep a Changelog 1.1.0), newest first; `server/test/version.test.ts` checks it against `package.json` |
 | `config.example.yaml` | Every `config.yaml` key, commented out, with its default (CFG-4; `server/test/config.test.ts` checks it) |
-| `server/index.ts` | Entry point and the only file that reads `process.env`: `AGT_HTF_OPERATIONS_LOG_CONFIG_FILE`, `_SETUP_PASSWORD`, `_STATIC_DIR`; opens the log store and the database, refuses to start on a bad config or a failed restore (SRV-8), listens, shuts down on SIGTERM/SIGINT |
+| `server/index.ts` | Entry point and the only file that reads `process.env`: `AGT_HTF_OPERATIONS_LOG_CONFIG_FILE`, `_SETUP_PASSWORD`, `_IAM_API_KEY`, `_STATIC_DIR`; opens the log store and the database, refuses to start on a bad config or a failed restore (SRV-8), listens, shuts down on SIGTERM/SIGINT |
 | `server/startup.ts` | Server log entries written at startup (version, migrations, config and setup-password warnings), the setup password check, the `restore-failed.json` check |
 | `server/config.ts` | `config.yaml`: its TypeBox schema (unknown keys are errors), defaults (port 8083), and `EDITABLE_SETTINGS` (CFG-6), including `site.historyAppUrl`, `site.maintainerName`, `site.maintainerUrl` |
 | `server/context.ts` | `AppContext` and the settings precedence: **config file > dashboard > default** (`settingStates()`, `setting()`, CFG-7) |
 | `server/app.ts` | `buildApp()`: security headers and CSP (SEC-1..SEC-3), rate limits, the error handler, the public routes (`/api/health`, `/api/settings/public`), setup and admin sign-in, the static UI |
-| `server/authentication.ts` | The one `onRequest` hook (AUTH-9): the Admin cookie `agt_htf_operations_log_session` on `/api/admin/*`, the CSRF header on every admin write |
+| `server/authentication.ts` | The one `onRequest` hook (AUTH-9, MEM-5): `authMode()` from the path; the Admin cookie `agt_htf_operations_log_session` on `/api/admin/*`, the member cookie `agt_htf_operations_log_member_session` on `/api/member/*` (one never grants the other), `request.member`, the CSRF header on every admin and member write and the sign-ins |
+| `server/members.ts`, `server/memberRoutes.ts` | Members (#6, §9.4): `MemberAuthService` (local sign-in, sessions, the password change; AGT sign-in: `verifyIam()` in the route's `prepare` step, outside the write lock, `completeIamLogin()` inside the data write) and `AdminMemberService` (the Members tab; every access change ends the member's sessions, AUTH-4); the `/api/member/*` routes, `/api/admin/members*` and `GET /api/admin/iam` |
+| `server/iam.ts` | AGT sign-in (§9.5): `IamClient`, the only code that makes an outbound request (IAM-2), its answer mapping (IAM-4, IAM-5), `iamStatus()` and `parseExpiresIn()` |
 | `server/adminRoutes.ts`, `server/logRoutes.ts` | Admin API: session, logout, password, settings, backup and restore; the log routes (`/api/admin/logs/*`), which never edit or delete audit entries |
-| `server/session.ts`, `server/passwords.ts` | Cookie sessions and the recovery session (BAK-11); scrypt hashes and the stored-hash check (AUTH-2) |
+| `server/session.ts`, `server/passwords.ts` | Admin and member cookie sessions and the recovery session (BAK-11); scrypt hashes and the stored-hash check (AUTH-2) |
 | `server/schemas.ts`, `server/openapi.ts` | TypeBox schemas of every route and `@fastify/swagger` (`/api/openapi.json`, API-10..API-13) |
 | `server/db.ts`, `server/migrations/*.sql` | Numbered plain-SQL migrations (`MIGRATIONS`, `EXPECTED_TABLES`), version in `PRAGMA user_version` |
-| `server/repository.ts` | All SQL of the main database (SRV-4): settings, the Admin, sessions, `app_secrets`, and the logs (`insertLog()` with its links, images, names and search entry; `getPublishedLog()`, `listPublishedLogs()` with API-8 positions; `listCsvLogs()`, the CSV's rows in `sort_key` order) |
+| `server/repository.ts` | All SQL of the main database (SRV-4): settings, the Admin, sessions, `app_secrets`, and the logs (`insertLog()` with its links, images, names and search entry; `getPublishedLog()`, `listPublishedLogs()` with API-8 positions; `listCsvLogs()`, the CSV's rows in `sort_key` order; members and `member_sessions`) |
 | `server/publicLogRoutes.ts` | `GET /api/logs` (the feed, paged with opaque cursors) and `GET /api/logs/{id}`, published logs and public fields only (API-3); `GET /api/published-logs.csv` (#8) |
 | `server/sheetImport.ts` | The sheet import (#11): `importText()` (the SEC-9 deviation's checks: media type, no NUL, UTF-8, BOM ignored), `previewImport()` and `runImport()` (one transaction, `sort_key` after the stored logs, `import_key` so a second import adds nothing); `POST /api/admin/import` is in `adminRoutes.ts` |
 | `server/dataWrite.ts` | The operation lock (`idle`/`backup`/`restore`/`restore_failed`), `withDataWrite()`, `assertDataWrite()`, `503 maintenance`, the job runner (BAK-8) |
 | `server/backup.ts`, `server/zip.ts` | Backup and restore (§12): the archive, its checks, the pre-restore backup, swap, rollback and `restore-failed.json`; the only ZIP reader and writer (SEC-10) |
 | `server/logs.ts`, `server/audit.ts`, `server/migrations/logs/*.sql` | The log store (§13): server log and audit log, pino logger, retention, exports, the IP hash; the one `onResponse` audit hook |
-| `server/test/` | `node:test` + Fastify `inject()`; `helpers.ts` has `createTestServer()`, `setupAdmin()`, `multipart()`, `makeZip()`, `sampleLog()`, `seedLog()`, and `GOLDEN_CSV` with `goldenLogs()` (the golden file's 16 logs as stored logs); `publishedCsv.test.ts` compares the endpoint with the golden file byte for byte |
-| `src/App.tsx` | The public page: UI-7 chrome, the History App links, the footer, the settings dialog, and the view: the feed, or the log of `?log=<id>` (FE-4, no router) |
+| `server/test/` | `node:test` + Fastify `inject()`; `helpers.ts` has `createTestServer()`, `setupAdmin()`, `multipart()`, `makeZip()`, `sampleLog()`, `seedLog()`, and `GOLDEN_CSV` with `goldenLogs()` (the golden file's 16 logs as stored logs), `createMember()` and `memberCookie()`; `publishedCsv.test.ts` compares the endpoint with the golden file byte for byte; `members.test.ts` (MEM-1..MEM-10) and `iam.test.ts` (IAM-1..IAM-11, against a fake AGT IAM on a loopback port) |
+| `src/App.tsx` | The public page: UI-7 chrome with **Sign in** or the account button, the History App links, the footer, the settings and account dialogs, and the view: the feed, the log of `?log=<id>`, or the sign-in page `?page=login` (FE-4, no router) |
+| `src/components/SignInPage.tsx`, `AccountDialog.tsx`, `TextField.tsx` | The member sign-in with the choice of a local or an AGT account (MEM-8, IAM-10), the account dialog (details, password change, sign out), and a labelled field with its help and error (A11Y-5) |
 | `src/components/LogFeed.tsx`, `LogCard.tsx`, `LogPage.tsx`, `ExternalImage.tsx` | The feed with **Show more logs**, a log's card, its page, and external images (lazy, no referrer, a fallback, SEC-14) |
 | `src/translations.ts`, `src/admin/i18n.ts` | Public and admin strings for all 10 locales (I18N-1..I18N-3); brand names in `COMMON_TRANSLATIONS` |
-| `src/lib/` | Code shared with the server where it needs it: `logFields.ts` (significance levels, event types, the 256 galaxies, the AGT stardate, coordinates, names), `logView.ts` (log dates, excerpts, places, the `?log=` link), `csv.ts` (the RFC 4180 reader and writer: CRLF rows, minimal quoting), `sheetImport.ts` (`readSheet()`: the sheet's tabs by header name, the row rules and problem codes, `importKey()`), `processedLogsCsv.ts` (the published CSV: banner, header, `DD-MMM-YYYY` dates, row mapping; its test rewrites the golden file byte for byte), `api.ts` (API types), `client.ts` (`apiRequest()`, FE-2), `errors.ts` (error and field codes, `errorText()`), `validation.ts` (shared validators), `settings.ts` (the `agt_htf_operations_log_settings` `localStorage` object), `maintenance.ts` (FE-5), `logs.ts` |
+| `src/lib/` | Code shared with the server where it needs it: `logFields.ts` (significance levels, event types, the 256 galaxies, the AGT stardate, coordinates, names), `logView.ts` (log dates, excerpts, places, the `?log=` link), `csv.ts` (the RFC 4180 reader and writer: CRLF rows, minimal quoting), `sheetImport.ts` (`readSheet()`: the sheet's tabs by header name, the row rules and problem codes, `importKey()`), `processedLogsCsv.ts` (the published CSV: banner, header, `DD-MMM-YYYY` dates, row mapping; its test rewrites the golden file byte for byte), `api.ts` (API types; `MEMBER_ROLES` and `roleAtLeast()`, MEM-1), `memberApi.ts` (the member UI's calls), `client.ts` (`apiRequest()`, FE-2), `errors.ts` (error and field codes, `errorText()`), `validation.ts` (shared validators, including the member and AGT credential rules), `settings.ts` (the `agt_htf_operations_log_settings` `localStorage` object), `maintenance.ts` (FE-5), `logs.ts` |
 | `src/components/` | `SettingsModal.tsx`, `MaintenanceNotice.tsx`, `Icons.tsx` (FE-7), `useDialog.ts` (A11Y-2) |
-| `src/admin/` | Admin dashboard: `AdminApp.tsx` (setup, sign-in, tabs: Settings, Server log, Audit log, Import, Backup & restore, Account), the panels (`ImportPanel.tsx`: the sheet import's preview, problems and import), `admin.css` |
+| `src/admin/` | Admin dashboard: `AdminApp.tsx` (setup, sign-in, tabs: Members, Settings, Server log, Audit log, Import, Backup & restore, Account), the panels (`MembersPanel.tsx`: MEM-7 with `ConfirmDialog.tsx`; `ImportPanel.tsx`: the sheet import's preview, problems and import), `admin.css` |
 | `src/agt-base.css`, `src/htf-theme.css`, `src/styles.css` | The AGT base stylesheet, copied unmodified (UI-16); the HTF theme imported right after it (the deviation below); the app's own rules |
 | `public/` | The HTF logo (`HtfLogo.png` as supplied; `HtfLogo-256.webp` for the header and `favicon-64.webp`, made from it once), the AGT logo, the fonts and their licence files (UI-15); `server/test/assets.test.ts` checks them all by SHA-256 |
 | `tests/fixtures/sheet/ProcessedLogs.csv` | The sheet's published CSV: the golden file the app's CSV must match byte for byte (#8). Never edit; `.gitattributes` keeps its bytes |
 | `tests/fixtures/sheet/ProcessingLogs.csv` | The sheet's ProcessingLogs tab as CSV (from the maintainer's export of the sheet; 16 Y rows, one N test row, empty rows), the import's input: `server/test/import.test.ts` imports it and gets the golden file back. Never edit |
-| `tests/e2e/`, `playwright.config.ts` | Browser tests (TEST-6): `setup.e2e.ts` runs first-run setup and `seed.ts` writes test logs straight into the server's database (plain SQL, no server imports); `fixtures.ts` fails a test on any console error or CSP violation |
+| `tests/e2e/`, `playwright.config.ts` | Browser tests (TEST-6): `setup.e2e.ts` runs first-run setup and `seed.ts` writes test logs straight into the server's database (plain SQL, no server imports); `fixtures.ts` fails a test on any console error or CSP violation; `fake-iam.ts` is a fake AGT IAM that `playwright.config.ts` starts on port 4182 for `iam.spec.ts` (IAM-11) |
 | `Dockerfile`, `docker-compose.yml`, `.env.example`, `deploy/` | DEP-1 image, DEP-2 Compose stack, the secrets template (DEP-4), the systemd unit (DEP-7) and the Caddy example (DEP-10) |
 
 ## Conventions and gotchas
@@ -126,13 +129,21 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
   details })`; `details` hold names, changed field names and counts, never passwords, bodies or failed values.
   Server-caused entries use `app.log` with a `source`. Never `console.*` in the server.
 - **Security:** never widen the CSP, never add CORS (SEC-6), never use `dangerouslySetInnerHTML` (SEC-11), no
-  outbound requests from the server and no CDN assets (SEC-14). Links from settings or content are shown only as
+  outbound requests from the server except `IamClient` to `iam.baseUrl` while AGT sign-in is on (IAM-2), and no CDN
+  assets (SEC-14). Never log, store or return the AGT password, AGT IAM's token or `AGT_HTF_OPERATIONS_LOG_IAM_API_KEY`
+  (IAM-9); tests use a fake AGT IAM on a loopback port. Links from settings or content are shown only as
   absolute `http:`/`https:` URLs with `rel="noopener noreferrer"` (SEC-13, `safeHttpUrl()`).
 - **Frontend (§14–§16):** no router, no state library (STACK-2), no CSS framework (STACK-3). Call the API only through
   `apiRequest()`; every dialog uses `useDialog()` (A11Y-2); `localStorage` only through `src/lib/settings.ts`. Never edit
   `src/agt-base.css`. Only `src/htf-theme.css` redefines its tokens and overrides its rules, and only those
   `server/test/assets.test.ts` lists; app CSS uses the tokens (teal accents) and `--htf-danger` for anything that means
   danger or an error, and `--htf-magenta` only where the plan says (the History App panel, Major badges).
+- **Members (§9.4, §9.5):** roles are `Traveller < Archivist` (`src/lib/api.ts`); authorize member routes with
+  `roleAtLeast()` on the server (`403 forbidden`), never by hiding UI. Handlers read `request.member`, never cookies.
+  Anything that ends a member's access (password set, deactivation, role change, deletion, `iam.enabled` off) deletes
+  their `member_sessions` rows in the same write (AUTH-4); role handling needs regression tests. A member's
+  `displayName` is their Traveller name, the Reporting Traveller of a Traveller's logs; an AGT member's comes from AGT
+  IAM. Member sessions are never backed up and every restore empties them (MEM-9).
 - **Translations (§17):** every string the UI shows comes from `src/translations.ts` or `src/admin/i18n.ts`, in all 10
   locales, with the same `{{placeholders}}`; `src/lib/translations.test.ts` and `adminTranslations.test.ts` fail on a
   missing key. Log content and setting values (names, titles) stay as entered.

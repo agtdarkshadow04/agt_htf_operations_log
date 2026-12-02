@@ -35,3 +35,11 @@ export function logIdFromSearch(search: string): string | null {
   const id = new URLSearchParams(search).get('log')?.trim().toLowerCase() ?? '';
   return isUuidV4(id) ? id : null;
 }
+
+/** The pages besides the feed and a log (FE-4): `?page=login`, the member sign-in (MEM-8). */
+export type PageName = 'login';
+export const pageHref = (page: PageName): string => `?page=${page}`;
+
+export function pageFromSearch(search: string): PageName | null {
+  return new URLSearchParams(search).get('page') === 'login' ? 'login' : null;
+}

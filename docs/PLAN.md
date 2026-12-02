@@ -96,7 +96,7 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 | `log_images` | `log_id`, `position` 1–3, `url` **or** `upload_id`, `caption`, `credit` |
 | `uploads` | `owner_id`, `mime_type`, `size`, `sha256`, `width`, `height` (file at `data/uploads/<uuid>.<ext>`, DATA-9) |
 | `log_revisions` | A proposed change to a published log: the full edited log as JSON, `author_id`, `status` (`submitted`, `changes_requested`, `accepted`, `rejected`), `base_version`. At most one open revision per log; a second edit updates it. Its notes go to `log_events` |
-| `members`, `member_sessions` | §9.4 / §9.5, plus `display_name` |
+| `members`, `member_sessions` | §9.4 / §9.5, plus `display_name` (#6, migration 0004) |
 | `settings`, `admin`, `sessions`, `app_secrets` | As in every AGT app |
 
 Step 4 (#7) creates `logs`, `log_links`, `log_images`, `log_names` and `logs_fts`. The columns and tables that need

@@ -7,6 +7,7 @@ import { AccountPanel } from './AccountPanel';
 import { AuditLogPanel } from './AuditLogPanel';
 import { BackupPanel } from './BackupPanel';
 import { ImportPanel } from './ImportPanel';
+import { MembersPanel } from './MembersPanel';
 import { AdminContext, errorMessage, useAdmin } from './context';
 import { getAdminTranslations } from './i18n';
 import { ServerLogPanel } from './ServerLogPanel';
@@ -21,7 +22,7 @@ type Phase =
   | { kind: 'dashboard'; username: string; setupPasswordStillSet: boolean; version: string };
 
 /** The standard tabs in the order of UI-8: resource tabs come first as the app gains them; Import goes before Backup & restore. */
-const TABS = ['settings', 'serverLog', 'auditLog', 'import', 'backup', 'account'] as const;
+const TABS = ['members', 'settings', 'serverLog', 'auditLog', 'import', 'backup', 'account'] as const;
 type Tab = (typeof TABS)[number];
 
 function SetupScreen({ configured, onDone }: { configured: boolean; onDone: () => void }) {
@@ -135,7 +136,7 @@ export function AdminApp() {
   }), [locale, zone]);
   const { t } = context;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
-  const [tab, setTab] = useState<Tab>('settings');
+  const [tab, setTab] = useState<Tab>('members');
   const [logSummary, setLogSummary] = useState({ unseenWarnings: 0, unseenErrors: 0 });
   const [loginNotice, setLoginNotice] = useState('');
 
@@ -215,6 +216,7 @@ export function AdminApp() {
     settings: t.tabSettings,
     serverLog: t.tabServerLog,
     auditLog: t.tabAuditLog,
+    members: t.tabMembers,
     import: t.tabImport,
     backup: t.tabBackup,
     account: t.tabAccount,
@@ -278,6 +280,7 @@ export function AdminApp() {
                 ))}
               </nav>
               <div id="admin-tab-panel" role="tabpanel" aria-label={tabLabels[tab]}>
+                {tab === 'members' && <MembersPanel />}
                 {tab === 'settings' && <SettingsPanel />}
                 {tab === 'serverLog' && <ServerLogPanel onCleared={() => void refreshLogSummary(true)} />}
                 {tab === 'auditLog' && <AuditLogPanel />}

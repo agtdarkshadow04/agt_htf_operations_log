@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PublicSettings } from './lib/api';
+import type { MemberSession, PublicSettings } from './lib/api';
 import { apiRequest } from './lib/client';
-import { logHref, logIdFromSearch } from './lib/logView';
+import { logHref, logIdFromSearch, pageFromSearch, pageHref } from './lib/logView';
+import type { PageName } from './lib/logView';
+import { getMemberSession } from './lib/memberApi';
 import { loadSettings, saveSettings } from './lib/settings';
 import { safeHttpUrl } from './lib/validation';
 import { formatTranslation, getTranslations } from './translations';
-import { BugIcon, ExternalLinkIcon, HistoryIcon, SettingsIcon } from './components/Icons';
+import { AccountDialog } from './components/AccountDialog';
+import { BugIcon, ExternalLinkIcon, HistoryIcon, SettingsIcon, UserIcon } from './components/Icons';
 import { LogFeed } from './components/LogFeed';
 import { LogPage } from './components/LogPage';
 import { MaintenanceNotice } from './components/MaintenanceNotice';
 import { SettingsModal } from './components/SettingsModal';
+import { SignInPage } from './components/SignInPage';
 
 /** Used until `GET /api/settings/public` answers, and if it fails: the defaults of `EDITABLE_SETTINGS`. */
 const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
@@ -19,6 +23,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   maintainerName: 'HTF Internal Records Division',
   maintainerUrl: 'https://www.nms-htf.com/about/divisions/internal-records',
   htfUrl: 'https://www.nms-htf.com',
+  iam: { signIn: false },
 };
 
 /** Links from the settings are shown only as absolute http(s) URLs (SEC-13). */
@@ -29,13 +34,21 @@ function App() {
   const [publicSettings, setPublicSettings] = useState<PublicSettings>(DEFAULT_PUBLIC_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
   const [logId, setLogId] = useState(() => logIdFromSearch(window.location.search));
+  const [page, setPage] = useState<PageName | null>(() => pageFromSearch(window.location.search));
+  /** The signed-in member; undefined until `GET /api/member/session` answers (MEM-8). */
+  const [member, setMember] = useState<MemberSession | null | undefined>(undefined);
+  const [showAccount, setShowAccount] = useState(false);
+  const [status, setStatus] = useState('');
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnedToFeed = useRef(false);
   const translations = getTranslations(settings.locale);
 
   // No router (STACK-2): `?log=<id>` opens a log (FE-4); history navigation follows the URL.
   useEffect(() => {
-    const follow = () => setLogId(logIdFromSearch(window.location.search));
+    const follow = () => {
+      setLogId(logIdFromSearch(window.location.search));
+      setPage(pageFromSearch(window.location.search));
+    };
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
   }, []);
@@ -43,6 +56,7 @@ function App() {
   const openLog = useCallback((id: string) => {
     window.history.pushState(null, '', logHref(id));
     setLogId(id);
+    setPage(null);
     window.scrollTo(0, 0);
   }, []);
 
@@ -50,15 +64,35 @@ function App() {
     window.history.pushState(null, '', '/');
     returnedToFeed.current = true;
     setLogId(null);
+    setPage(null);
+  }, []);
+
+  const openSignIn = useCallback(() => {
+    window.history.pushState(null, '', pageHref('login'));
+    setLogId(null);
+    setPage('login');
+    setStatus('');
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getMemberSession(controller.signal).then(setMember).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        console.error('Unable to load the member session', error);
+        setMember(null);
+      }
+    });
+    return () => controller.abort();
   }, []);
 
   // Back on the feed, focus moves to its heading (A11Y-3).
   useEffect(() => {
-    if (logId === null && returnedToFeed.current) {
+    if (logId === null && page === null && returnedToFeed.current) {
       returnedToFeed.current = false;
       pageHeadingRef.current?.focus();
     }
-  }, [logId]);
+  }, [logId, page]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -138,6 +172,39 @@ function App() {
                 <BugIcon />
               </a>
             )}
+            {member ? (
+              <button
+                className="icon-link account-button"
+                type="button"
+                onClick={() => setShowAccount(true)}
+                title={formatTranslation(translations.openAccount, { name: member.displayName, role: translations[`role.${member.role}`] })}
+                aria-haspopup="dialog"
+                aria-expanded={showAccount}
+                aria-controls="account-dialog"
+              >
+                <UserIcon />
+                {/* The accessible name is the visible text, after a hidden "Your account" (WCAG 2.5.3). */}
+                <span className="sr-only">{translations.accountTitle}: </span>
+                <span className="account-button-text">
+                  <span className="account-button-name">{member.displayName}</span>
+                  <span className="account-button-role">{translations[`role.${member.role}`]}</span>
+                </span>
+              </button>
+            ) : member === null && page !== 'login' && (
+              <a
+                className="icon-link"
+                href={pageHref('login')}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  openSignIn();
+                }}
+                aria-label={translations.signIn}
+                title={translations.signIn}
+              >
+                <UserIcon />
+              </a>
+            )}
             <button
               className="icon-link"
               type="button"
@@ -158,7 +225,18 @@ function App() {
       <MaintenanceNotice className="maintenance-notice" text={translations.maintenanceNotice} />
 
       <main id="main-content" className="main-content">
-        {logId !== null ? (
+        <div role="status" className="member-status">{status && <p className="success-note">{status}</p>}</div>
+        {page === 'login' ? (
+          <SignInPage
+            translations={translations}
+            agtSignIn={publicSettings.iam.signIn}
+            onSignedIn={(signedIn) => {
+              setMember(signedIn);
+              showFeed();
+              setStatus(formatTranslation(translations.signedInAs, { name: signedIn.displayName }));
+            }}
+          />
+        ) : logId !== null ? (
           <LogPage id={logId} locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onBack={showFeed} />
         ) : (
           <>
@@ -205,6 +283,20 @@ function App() {
           )}
         </div>
       </footer>
+
+      {showAccount && member && (
+        <AccountDialog
+          member={member}
+          translations={translations}
+          onClose={() => setShowAccount(false)}
+          onChanged={setMember}
+          onSignedOut={() => {
+            setShowAccount(false);
+            setMember(null);
+            setStatus(translations.signedOut);
+          }}
+        />
+      )}
 
       {showSettings && (
         <SettingsModal settings={settings} onChange={setSettings} onClose={() => setShowSettings(false)} />
