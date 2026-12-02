@@ -51,7 +51,10 @@ test('a log opens in place, has its own address, and the feed comes back', async
   await expect(image).toHaveAttribute('loading', 'lazy');
   await expect(page.locator('.log-figure .image-fallback')).toContainText('The image could not be loaded.');
   await expect(page.getByText('Image: Fulgre')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open the AGT History App' }).last()).toHaveAttribute('href', 'https://history.nms-agt.com/');
+  // #12: the log page offers the History App as the place to see the log in full.
+  const openIn = page.getByRole('link', { name: 'Open in the AGT History App' });
+  await expect(openIn).toHaveAttribute('href', 'https://history.nms-agt.com/');
+  await expect(openIn).toHaveAttribute('rel', 'noopener noreferrer');
   await expectNoAxeViolations(page, 'a log page');
 
   await page.getByRole('link', { name: 'All logs' }).click();

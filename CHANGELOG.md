@@ -99,3 +99,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refuse a backup missing one. The published CSV links them on `site.publicUrl`, which uploads need.
   `POST /api/member/uploads`, `GET /uploads/{name}`, migration `0007_uploads`, and the `config.yaml` keys
   `site.publicUrl`, `uploads.maxImageBytes` and `rateLimits.memberUploads`.
+- **AGT History App promotion** ([#12](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/12)): the
+  header button, the magenta banner on the feed and the footer link to `site.historyAppUrl`, and on every log page
+  **Open in the AGT History App**.
