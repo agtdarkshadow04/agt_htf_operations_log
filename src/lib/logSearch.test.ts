@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { emptyFilters, feedHref, filtersFromSearch, ftsQuery, hasFilters, validateLogFilters } from './logSearch';
+import { emptyFilters, feedHref, filtersFromSearch, ftsQuery, hasFilters, nameFilters, namePageOf, validateLogFilters } from './logSearch';
 
 describe('feed search and filters (#13)', () => {
   it('reads and writes the filters of the address bar (FE-4), in a fixed order, leaving empty ones out', () => {
@@ -37,5 +37,14 @@ describe('feed search and filters (#13)', () => {
     assert.equal(ftsQuery('Café 東京'), '"Café"* "東京"*');
     assert.equal(ftsQuery(' -- "" * '), null);
     assert.equal(ftsQuery('a b c d e f g h i j k l m n')?.split(' ').length, 12);
+  });
+
+  it('shows a traveller\'s or a civilization\'s page when that name is the only filter (#14)', () => {
+    assert.deepEqual(namePageOf(filtersFromSearch('?traveller=%20Fulgre%20')), { kind: 'traveller', name: 'Fulgre' });
+    assert.deepEqual(namePageOf(filtersFromSearch('?civilization=Galactic+Hub')), { kind: 'civilization', name: 'Galactic Hub' });
+    assert.equal(namePageOf(filtersFromSearch('?traveller=Fulgre&galaxy=Hyades')), null, 'with other filters it is a search');
+    assert.equal(namePageOf(filtersFromSearch('?galaxy=Hyades')), null);
+    assert.equal(namePageOf(emptyFilters()), null);
+    assert.equal(feedHref(nameFilters({ kind: 'traveller', name: 'AGT Dark Shadow' })), '?traveller=AGT+Dark+Shadow');
   });
 });

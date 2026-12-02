@@ -100,3 +100,17 @@ export function ftsQuery(q: string): string | null {
   const words = q.normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, MAX_SEARCH_WORDS);
   return words.length > 0 ? words.map((word) => `"${word}"*`).join(' ') : null;
 }
+
+/** A traveller's or a civilization's page (#14): the feed filtered by that name alone. */
+export type NamePage = { kind: 'traveller' | 'civilization'; name: string };
+
+/** The name page these filters show, or null when other filters are set too (then it is a search). */
+export function namePageOf(filters: LogFilters): NamePage | null {
+  const set = FILTER_KEYS.filter((key) => filters[key].trim() !== '');
+  if (set.length !== 1) return null;
+  const [key] = set;
+  return key === 'traveller' || key === 'civilization' ? { kind: key, name: filters[key].trim() } : null;
+}
+
+/** The filters of a name's page. */
+export const nameFilters = (page: NamePage): LogFilters => ({ ...emptyFilters(), [page.kind]: page.name });

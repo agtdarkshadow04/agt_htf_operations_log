@@ -12,10 +12,10 @@ import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
 import { processedLogsCsv } from '../src/lib/processedLogsCsv';
 import { parseUploadUrl } from '../src/lib/uploads';
-import { getPublishedLog, listCsvLogs, listPublishedLogs, publishedLogFacets } from './repository';
-import { validateLogFilters } from '../src/lib/logSearch';
+import { getPublishedLog, listCsvLogs, listPublishedLogs, nameRecord, publishedLogFacets } from './repository';
+import { SEARCH_LIMITS, validateLogFilters } from '../src/lib/logSearch';
 import type { LogFeedPosition } from './repository';
-import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, binaryResponse } from './schemas';
+import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, NameRecordSchema, binaryResponse } from './schemas';
 
 /** Feed cursors are opaque to clients (API-8): base64url of the last log's start date and ID. */
 export function encodeLogCursor(position: LogFeedPosition): string {
@@ -55,6 +55,26 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
     const page = listPublishedLogs(context.db, { limit: limit ?? 50, after, filters: filters.value });
     return { items: page.items, nextCursor: page.next ? encodeLogCursor(page.next) : null, total: page.total };
   });
+
+  // A traveller's or a civilization's service record (#14); the logs themselves come from `GET /api/logs?traveller=`.
+  for (const kind of ['traveller', 'civilization'] as const) {
+    app.get(`/api/${kind === 'traveller' ? 'travellers' : 'civilizations'}/:name`, {
+      config: { writesData: false },
+      schema: {
+        operationId: kind === 'traveller' ? 'getTraveller' : 'getCivilization', tags: ['public'],
+        summary: kind === 'traveller'
+          ? 'Returns a traveller\'s record: the published logs they reported or are mentioned in, and their dates.'
+          : 'Returns a civilization\'s record: the published logs that mention it, and their dates.',
+        security: SECURITY.public,
+        params: Type.Object({ name: Type.String({ minLength: 1, maxLength: SEARCH_LIMITS.name }) }, { additionalProperties: false }),
+        response: { 200: NameRecordSchema, ...errorResponses },
+      },
+    }, async (request) => {
+      const record = request.params.name.trim() ? nameRecord(context.db, kind, request.params.name) : null;
+      if (!record) throw new HttpError(404, 'not_found', 'No published log names them.');
+      return record;
+    });
+  }
 
   app.get('/api/logs/facets', {
     config: { writesData: false },

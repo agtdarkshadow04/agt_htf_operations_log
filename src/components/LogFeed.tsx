@@ -3,7 +3,7 @@ import type { ApiLog, Page } from '../lib/api';
 import { apiRequest, isAbortError } from '../lib/client';
 import { errorText } from '../lib/errors';
 import { filterParams, hasFilters } from '../lib/logSearch';
-import type { LogFilters } from '../lib/logSearch';
+import type { LogFilters, NamePage } from '../lib/logSearch';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
 import { LogCard } from './LogCard';
@@ -18,13 +18,15 @@ interface LogFeedProps {
   /** The search and filters from the address bar (#13). */
   filters: LogFilters;
   onSearch: (filters: LogFilters) => void;
+  /** Opens a traveller's page from a card (#14). */
+  onName?: (page: NamePage) => void;
 }
 
 /** The error is kept as it came, and translated when shown, so a language change needs no new request. */
 type FeedState = { kind: 'loading' } | { kind: 'error'; error: unknown } | { kind: 'ready' };
 
 /** The public feed of published logs, newest first, a page at a time (API-8), searched and filtered (#13). */
-export function LogFeed({ locale, translations, onOpen, filters, onSearch }: LogFeedProps) {
+export function LogFeed({ locale, translations, onOpen, filters, onSearch, onName }: LogFeedProps) {
   const [logs, setLogs] = useState<ApiLog[]>([]);
   const [total, setTotal] = useState(0);
   const query = filterParams(filters).toString();
@@ -87,7 +89,7 @@ export function LogFeed({ locale, translations, onOpen, filters, onSearch }: Log
       {logs.length > 0 && (
         <ol className="log-list">
           {logs.map((log) => (
-            <li key={log.id}><LogCard log={log} locale={locale} translations={translations} onOpen={onOpen} /></li>
+            <li key={log.id}><LogCard log={log} locale={locale} translations={translations} onOpen={onOpen} onName={onName} /></li>
           ))}
         </ol>
       )}

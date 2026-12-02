@@ -534,6 +534,33 @@ export function listPublishedLogs(db: Db, options: { limit: number; after: LogFe
   };
 }
 
+/** A traveller's or a civilization's service record (#14): what the published logs say about them. */
+export interface NameRecord {
+  /** The name as the logs spell it (the first spelling, when they differ only in case or spacing). */
+  name: string;
+  /** Published logs that name them. */
+  logs: number;
+  /** Of those, the logs they reported (travellers only; 0 for a civilization). */
+  reported: number;
+  /** Of those, the logs that mention them. */
+  mentioned: number;
+  firstDate: string;
+  lastDate: string;
+}
+
+/** The record of a traveller (reported or mentioned) or a civilization, by normalized name; null when no published log names them. */
+export function nameRecord(db: Db, kind: 'traveller' | 'civilization', name: string): NameRecord | null {
+  const kinds = kind === 'traveller' ? ['reporting_traveller', 'mentioned_traveller'] : ['civilization'];
+  const row = db.prepare(`SELECT min(log_names.name) AS name, count(DISTINCT logs.id) AS logs,
+      count(DISTINCT CASE WHEN log_names.kind = 'reporting_traveller' THEN logs.id END) AS reported,
+      count(DISTINCT CASE WHEN log_names.kind <> 'reporting_traveller' THEN logs.id END) AS mentioned,
+      min(logs.start_date) AS firstDate, max(logs.start_date) AS lastDate
+    FROM log_names JOIN logs ON logs.id = log_names.log_id
+    WHERE logs.status = 'published' AND log_names.normalized_name = ? AND log_names.kind IN (${kinds.map(() => '?').join(', ')})`)
+    .get(normalizeName(name), ...kinds) as NameRecord | undefined;
+  return row && row.logs > 0 ? row : null;
+}
+
 /** What the published logs name, for the search form's suggestions (#13): each list sorted, without duplicates. */
 export function publishedLogFacets(db: Db): { regions: string[]; systems: string[]; travellers: string[]; civilizations: string[] } {
   // Places as the filter matches them, ignoring case: one spelling of each.

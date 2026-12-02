@@ -11,6 +11,8 @@ import { ExternalImage } from './ExternalImage';
 import { ChevronLeftIcon, ExternalLinkIcon } from './Icons';
 import { inAppClick, labelOf } from './LogCard';
 import { LogReviewPanel } from './LogReviewPanel';
+import type { NamePage } from '../lib/logSearch';
+import { NameLink, NameList, withName } from './NameLink';
 
 interface LogPageProps {
   id: string;
@@ -23,12 +25,14 @@ interface LogPageProps {
   offsetMinutes?: number;
   /** A review action changed something the header badges count. */
   onChanged?: () => void;
+  /** Opens a traveller's or a civilization's page (#14). */
+  onName?: (page: NamePage) => void;
 }
 
 type PageState = { kind: 'loading' } | { kind: 'missing' } | { kind: 'error'; error: unknown } | { kind: 'ready'; log: ApiLog };
 
 /** One published log (`?log=<id>`, FE-4), with everything the sheet records about it. */
-export function LogPage({ id, locale, translations, historyAppUrl, onBack, member = null, offsetMinutes = 0, onChanged }: LogPageProps) {
+export function LogPage({ id, locale, translations, historyAppUrl, onBack, member = null, offsetMinutes = 0, onChanged, onName }: LogPageProps) {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -92,7 +96,11 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack, membe
           <span> · {formatTranslation(translations.stardate, { stardate: endStardate ? `${stardate} – ${endStardate}` : stardate })}</span>
         )}
       </p>
-      <p className="log-reporter">{formatTranslation(translations.reportedBy, { name: log.reportingTraveller })}</p>
+      <p className="log-reporter">
+        {onName && log.reportingTraveller
+          ? withName(translations.reportedBy, <NameLink page={{ kind: 'traveller', name: log.reportingTraveller }} onOpen={onName} />)
+          : formatTranslation(translations.reportedBy, { name: log.reportingTraveller })}
+      </p>
 
       <div className="log-body">
         {log.body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
@@ -117,8 +125,8 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack, membe
       <dl className="log-details">
         {places.length > 0 && <><dt>{translations.location}</dt><dd>{places.join(' › ')}</dd></>}
         {log.coordinates && <><dt>{translations.galacticCoordinates}</dt><dd className="log-mono">{log.coordinates}</dd></>}
-        {log.mentionedTravellers.length > 0 && <><dt>{translations.mentionedTravellers}</dt><dd>{log.mentionedTravellers.join(', ')}</dd></>}
-        {log.mentionedCivilizations.length > 0 && <><dt>{translations.mentionedCivilizations}</dt><dd>{log.mentionedCivilizations.join(', ')}</dd></>}
+        {log.mentionedTravellers.length > 0 && <><dt>{translations.mentionedTravellers}</dt><dd><NameList names={log.mentionedTravellers} kind="traveller" onOpen={onName} /></dd></>}
+        {log.mentionedCivilizations.length > 0 && <><dt>{translations.mentionedCivilizations}</dt><dd><NameList names={log.mentionedCivilizations} kind="civilization" onOpen={onName} /></dd></>}
       </dl>
 
       {links.length > 0 && (
