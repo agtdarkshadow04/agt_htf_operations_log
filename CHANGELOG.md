@@ -29,5 +29,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   layout, with red kept for errors and danger and magenta for the AGT History App panel; the HTF logo in the header
   and as the favicon; the brand reads "Hyades Travellers Foundation" / "Operations Log", and the footer says "A
   subgroup of the Alliance of Galactic Travellers" in every language.
+- **Operations logs and the public feed** ([#7](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/7)):
+  - **Feed** (`/`): published logs newest first, 20 at a time, as cards with the significance, event type, date and
+    AGT stardate, place, the start of the text and the reporting traveller.
+  - **Log page** (`/?log=<id>`): the full log with its images, captions and credits, coordinates, mentioned travellers
+    and civilizations, links, and a link to the AGT History App.
+  - **API:** `GET /api/logs` (paged with `limit` and `cursor`) and `GET /api/logs/{id}`, public fields only.
+  - **Rules** shared by the server and the browser: the significance levels, event types and the 256 galaxies of the
+    AGT History App, the form's 1,500-character limit, dates, coordinates, links and images, and no field starting
+    with `=`.
+  - External images load lazily, without a referrer, with a note in place of an image that fails.
+  - The restore preview counts the backup's operations logs.
 - **Link to the main HTF website** in the footer, from the new dashboard setting `site.htfUrl` (default
   `https://www.nms-htf.com`).

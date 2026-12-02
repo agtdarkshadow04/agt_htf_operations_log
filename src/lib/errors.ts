@@ -23,6 +23,8 @@ export const ADMIN_ERROR_CODES = ['file_required'] as const;
 export const FIELD_CODES = [
   'required', 'too_long', 'too_short', 'out_of_range', 'too_many', 'invalid_format', 'invalid_url', 'not_allowed',
   'duplicate', 'mismatch', 'same_as_setup_password',
+  // App-specific: operations logs (src/lib/validation.ts).
+  'end_before_start', 'starts_with_equals', 'word_count',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number] | (typeof ADMIN_ERROR_CODES)[number];

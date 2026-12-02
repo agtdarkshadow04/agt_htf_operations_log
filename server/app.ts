@@ -21,6 +21,7 @@ import { registerOperationLock } from './dataWrite';
 import { HttpError, isLoopbackAddress } from './http';
 import { createLogger, scheduleRetention } from './logs';
 import { SECURITY, errorResponses, registerOpenApi } from './openapi';
+import { registerPublicLogRoutes } from './publicLogRoutes';
 import { PublicSettingsSchema, SetupStatusSchema, UsernameSchema } from './schemas';
 import { isRecoveryRequest, requireCsrfHeader, startSession } from './session';
 import { MAX_PASSWORD_LENGTH, MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH, checkAdminPassword, hashPassword, secretsEqual } from './passwords';
@@ -227,6 +228,8 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
       response: { 200: PublicSettingsSchema, ...errorResponses },
     },
   }, async () => publicSettings(context));
+
+  registerPublicLogRoutes(app, context);
 
   // ------------------------------------------------------------- first-run setup & auth
 

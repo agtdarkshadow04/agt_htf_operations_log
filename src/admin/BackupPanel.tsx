@@ -103,6 +103,7 @@ export function BackupPanel({ onSessionEnded }: { onSessionEnded: (notice: strin
             <h3>{t.backupContents}</h3>
             <p>{new Date(report.createdAt).toLocaleString(locale)} · v{report.appVersion}</p>
             <div className="admin-stats">
+              <div><strong>{report.counts.logs ?? 0}</strong><span>{t.backupLogs}</span></div>
               <div><strong>{report.adminUsername ?? '—'}</strong><span>{t.adminAccount}</span></div>
             </div>
             {report.ignoredSettings.length > 0 && (

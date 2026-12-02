@@ -52,6 +52,43 @@ export const binaryResponse = (description: string, mediaTypes: string[]) => ({
   content: Object.fromEntries(mediaTypes.map((mediaType) => [mediaType, { schema: BinaryFile }])),
 });
 
+// ------------------------------------------------------------------ operations logs (#7)
+
+const LogImageSchema = Type.Object({
+  url: Type.String({ description: 'Absolute http(s) URL of the image; visitors\' browsers load it directly (SEC-14).' }),
+  caption: Type.String(),
+  credit: Type.String({ description: 'Who made the image.' }),
+});
+
+/** A published log as the public sees it: only these fields are ever sent (API-3). */
+export const ApiLogSchema = Type.Object({
+  id: Uuid,
+  title: Type.String(),
+  body: Type.String({ description: 'Plain text; paragraphs are separated by line breaks.' }),
+  startDate: Type.String({ description: 'Date as YYYY-MM-DD.' }),
+  endDate: Type.String({ description: 'Date as YYYY-MM-DD, or empty.' }),
+  significance: Type.String({ description: 'Major, Minor, Low, Event Detail or Insignificant.' }),
+  eventType: Type.String(),
+  galaxy: Type.String(),
+  region: Type.String(),
+  system: Type.String(),
+  planet: Type.String(),
+  coordinates: Type.String({ description: 'Galactic coordinates XXXX:XXXX:XXXX:XXXX, or empty.' }),
+  reportingTraveller: Type.String(),
+  mentionedTravellers: Type.Array(Type.String()),
+  mentionedCivilizations: Type.Array(Type.String()),
+  links: Type.Array(Type.String()),
+  images: Type.Array(LogImageSchema),
+  publishedAt: Timestamp,
+});
+
+export const LogPageSchema = Type.Object({ items: Type.Array(ApiLogSchema), nextCursor: Nullable(Type.String()) });
+
+export const LogListQuery = Type.Object({
+  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
+  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 300, description: 'The nextCursor of the previous page.' })),
+}, { additionalProperties: false });
+
 // ------------------------------------------------------------------ settings
 
 export const PublicSettingsSchema = Type.Object({

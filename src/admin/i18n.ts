@@ -2,6 +2,7 @@
 import type { Locale } from '../translations';
 
 const en = {
+  backupLogs: 'Operations logs',
   'error.file_required': 'Choose a file to upload.',
   restoreLeftovers: 'Some files set aside by the restore could not be deleted; delete them by hand: {{paths}}',
   maintenanceNotice: 'Maintenance in progress. Retrying in a moment…',
@@ -112,6 +113,7 @@ const en = {
 export type AdminTranslations = { [Key in keyof typeof en]: string };
 
 const fr: AdminTranslations = {
+  backupLogs: 'Journaux d’opérations',
   'error.file_required': 'Choisissez un fichier à envoyer.',
   restoreLeftovers: 'Certains fichiers mis de côté par la restauration n’ont pas pu être supprimés ; supprimez-les à la main : {{paths}}',
   maintenanceNotice: 'Maintenance en cours. Nouvelle tentative dans un instant…',
@@ -220,6 +222,7 @@ const fr: AdminTranslations = {
 };
 
 const de: AdminTranslations = {
+  backupLogs: 'Einsatzberichte',
   'error.file_required': 'Wählen Sie eine Datei zum Hochladen.',
   restoreLeftovers: 'Einige von der Wiederherstellung beiseitegelegte Dateien konnten nicht gelöscht werden; löschen Sie sie von Hand: {{paths}}',
   maintenanceNotice: 'Wartung läuft. Neuer Versuch in Kürze…',
@@ -328,6 +331,7 @@ const de: AdminTranslations = {
 };
 
 const es: AdminTranslations = {
+  backupLogs: 'Registros de operaciones',
   'error.file_required': 'Elige un archivo para subir.',
   restoreLeftovers: 'No se pudieron eliminar algunos archivos apartados por la restauración; elimínalos a mano: {{paths}}',
   maintenanceNotice: 'Mantenimiento en curso. Reintentando en un momento…',
@@ -436,6 +440,7 @@ const es: AdminTranslations = {
 };
 
 const pt: AdminTranslations = {
+  backupLogs: 'Registros de operações',
   'error.file_required': 'Escolha um arquivo para enviar.',
   restoreLeftovers: 'Alguns arquivos deixados de lado pela restauração não puderam ser excluídos; exclua-os manualmente: {{paths}}',
   maintenanceNotice: 'Manutenção em andamento. Tentando novamente em instantes…',
@@ -544,6 +549,7 @@ const pt: AdminTranslations = {
 };
 
 const it: AdminTranslations = {
+  backupLogs: 'Registri delle operazioni',
   'error.file_required': 'Scegli un file da caricare.',
   restoreLeftovers: 'Alcuni file messi da parte dal ripristino non sono stati eliminati; eliminali a mano: {{paths}}',
   maintenanceNotice: 'Manutenzione in corso. Nuovo tentativo tra un momento…',
@@ -652,6 +658,7 @@ const it: AdminTranslations = {
 };
 
 const th: AdminTranslations = {
+  backupLogs: 'บันทึกปฏิบัติการ',
   'error.file_required': 'โปรดเลือกไฟล์ที่จะอัปโหลด',
   restoreLeftovers: 'ไม่สามารถลบไฟล์บางไฟล์ที่การกู้คืนพักไว้ได้ โปรดลบด้วยตนเอง: {{paths}}',
   maintenanceNotice: 'กำลังปรับปรุงระบบ จะลองใหม่อีกครั้งในอีกสักครู่…',
@@ -760,6 +767,7 @@ const th: AdminTranslations = {
 };
 
 const zh: AdminTranslations = {
+  backupLogs: '行动日志',
   'error.file_required': '请选择要上传的文件。',
   restoreLeftovers: '恢复时暂存的部分文件无法删除，请手动删除：{{paths}}',
   maintenanceNotice: '正在维护中，稍后将自动重试…',
@@ -868,6 +876,7 @@ const zh: AdminTranslations = {
 };
 
 const hi: AdminTranslations = {
+  backupLogs: 'ऑपरेशन लॉग',
   'error.file_required': 'अपलोड करने के लिए एक फ़ाइल चुनें।',
   restoreLeftovers: 'रिस्टोर द्वारा अलग रखी गई कुछ फ़ाइलें हटाई नहीं जा सकीं; उन्हें स्वयं हटाएँ: {{paths}}',
   maintenanceNotice: 'रखरखाव जारी है। कुछ ही क्षणों में फिर से प्रयास किया जाएगा…',
@@ -976,6 +985,7 @@ const hi: AdminTranslations = {
 };
 
 const ja: AdminTranslations = {
+  backupLogs: '作戦ログ',
   'error.file_required': 'アップロードするファイルを選択してください。',
   restoreLeftovers: '復元で退避した一部のファイルを削除できませんでした。手動で削除してください: {{paths}}',
   maintenanceNotice: 'メンテナンス中です。まもなく再試行します…',

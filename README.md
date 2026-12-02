@@ -11,9 +11,9 @@ explore HTF history, and this app links to it throughout.
 It runs completely locally, with **Docker Compose** or as a **systemd service** on Ubuntu/Debian: a Fastify server
 with a SQLite database serves the public pages and an admin dashboard.
 
-> **Status: 0.1.0, in development.** This version is the app's skeleton: first-run setup, the admin dashboard
-> (settings, logs, backup & restore), the public page with its links to the History App, and deployment. Logs,
-> members, the review workflow, the published CSV and the sheet import arrive step by step; see the
+> **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (settings, logs, backup &
+> restore), the public feed and log pages with their links to the History App, and deployment. Members, writing and
+> review, the published CSV and the sheet import arrive step by step; see the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -28,6 +28,7 @@ It wears the HTF colours, teal with a touch of magenta, on the standard AGT layo
 - [First run](#first-run)
 - [Configuration reference](#configuration-reference)
 - [Admin dashboard](#admin-dashboard)
+- [Operations logs](#operations-logs)
 - [Backup & restore](#backup--restore)
 - [Logs](#logs)
 - [Content safety](#content-safety)
@@ -288,6 +289,36 @@ Open `/admin` and sign in. The dashboard has these tabs:
 - **Backup & restore**: see below.
 - **Account**: change the admin password (other sessions are signed out).
 
+## Operations logs
+
+The home page (`/`) is the public feed of published operations logs, newest start date first, 20 at a time (**Show
+more logs** loads the next page). Each card shows the significance and event type, the date and its AGT stardate,
+where it happened (galaxy › region › system › planet), the start of the text and the reporting traveller. A log opens
+on its own page, with an address you can share: `/?log=<id>`. It shows the full text, the images with their captions
+and credits, the galactic coordinates, the travellers and civilizations it mentions, its links, and a link to the AGT
+History App.
+
+A log has the fields of the Google Form, with these rules (shared by the server and, later, the form):
+
+| Field | Rule |
+| --- | --- |
+| Title | Required, up to 200 characters. The form asked for 4–6 words; other lengths only get a notice |
+| Text | Required, up to 1,500 characters, as in the form; paragraphs are kept |
+| Start date, end date | `YYYY-MM-DD`; the end date is optional and not before the start date |
+| Significance | Major, Minor, Low, Event Detail or Insignificant |
+| Event type | Political, Base, AGT Event, Anniversary, Community Event, Expedition, Lore, Org Notice, Knowledge, Exploration, Artistic, Natural Wonder, Heritage, Military or Embassy |
+| Galaxy | One of the 256 No Man's Sky galaxies (default Hyades), spelled as the AGT History App spells it |
+| Galactic coordinates | Optional, `XXXX:XXXX:XXXX:XXXX` in hexadecimal |
+| Links, images | Up to 5 links and 3 images, absolute `http:` or `https:` URLs; an image has an optional caption and credit |
+| Names | Reporting traveller (required), mentioned travellers and civilizations (comma-separated) |
+
+Titles, names, captions and credits may not start with `=`, so the published CSV never carries a spreadsheet formula.
+The significance and event type are stored and published in English and shown translated. Until writing and review
+(#9) and the sheet import (#11) arrive, there is no way to add logs from the app.
+
+The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`) and
+`GET /api/logs/{id}`; both return public fields only.
+
 ## Backup & restore
 
 ### Backup
@@ -350,7 +381,9 @@ Logs are **not** part of backups, and a restore leaves both logs untouched; the 
 
 ## Content safety
 
-- **Content-Security-Policy:** every response carries a CSP that allows scripts only from the app itself (`script-src 'self'`; `object-src 'none'`; `frame-ancestors 'none'`). Images may come from anywhere, because logs will show images by URL (most of them on the No Man's Sky wiki); visitors' browsers then load those images directly from their hosts.
+- **Log text** is plain text, shown as written; HTML-like text is never rendered as elements.
+- **External images:** logs show images by URL (most of them on the No Man's Sky wiki). The **visitor's browser loads them directly** from the image host, which can therefore see visitors' IP addresses; they are requested lazily and without a referrer, and an image that fails to load is replaced by a short note, so it never breaks the page. The server never fetches, proxies or caches them, and they are not in backups.
+- **Content-Security-Policy:** every response carries a CSP that allows scripts only from the app itself (`script-src 'self'`; `object-src 'none'`; `frame-ancestors 'none'`). Images may come from anywhere, for the external images above.
 - **Links** from the settings are shown only when they are absolute `http:` or `https:` URLs, and open in a new tab with `rel="noopener noreferrer"`.
 - **Bundled assets:** all fonts and scripts are served by the app; see [Credits](#credits) for the fonts and their licences.
 

@@ -5,9 +5,11 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app';
 import { parseConfigText, resolveConfig } from '../config';
 import type { AppContext } from '../context';
-import { OperationLock } from '../dataWrite';
+import { OperationLock, asOperationOwner } from '../dataWrite';
 import { openDatabase } from '../db';
 import { LogStore } from '../logs';
+import { insertLog } from '../repository';
+import type { StoredLog } from '../repository';
 import { writeZip } from '../zip';
 
 export const SETUP_PASSWORD = 'temporary-setup-password';
@@ -95,3 +97,36 @@ export const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );
+
+/** A published log as the sheet has it (the HTF Alba Research Academy row of the golden CSV). */
+export function sampleLog(overrides: Partial<StoredLog> = {}): StoredLog {
+  return {
+    title: 'HTF Alba Research Academy',
+    body: 'HTF Exploration Division IGravemind establishes the HTF Alba Research Academy.',
+    startDate: '2026-06-20',
+    endDate: '2026-06-24',
+    significance: 'Low',
+    eventType: 'Base',
+    galaxy: 'Hyades',
+    region: 'Oimudumu',
+    system: 'AGT Momusthandi HTF',
+    planet: 'Isma O29',
+    coordinates: '0245:007F:0BBA:040A',
+    planetIndex: null,
+    reportingTraveller: 'IGravemind',
+    mentionedTravellers: 'IGravemind',
+    mentionedCivilizations: 'Hyades Travellers Foundation',
+    links: ['https://nomanssky.fandom.com/wiki/HTF_Alba_Research_Academy'],
+    images: [{ url: 'https://static.wikia.nocookie.net/nomanssky_gamepedia/images/6/6c/20260624113756_1.jpg', caption: 'HTF Alba Research Academy', credit: 'IGravemind' }],
+    status: 'published',
+    sortKey: null,
+    submittedAt: '2026-06-24T10:00:00.000Z',
+    publishedAt: '2026-06-24T12:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** Stores a log directly, as the data's owner would (seeding outside a request, BAK-8). */
+export function seedLog(server: TestServer, overrides: Partial<StoredLog> = {}): string {
+  return asOperationOwner(() => insertLog(server.context.db, sampleLog(overrides)));
+}

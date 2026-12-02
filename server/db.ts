@@ -3,6 +3,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { Database as SqliteDatabase } from 'better-sqlite3';
 import initialSchema from './migrations/0001_initial.sql';
+import logs from './migrations/0002_logs.sql';
 
 export type Db = SqliteDatabase;
 
@@ -11,11 +12,14 @@ export interface Migration { version: number; name: string; sql: string }
 /** Numbered plain-SQL migrations. Never edit a released migration; add a new one. */
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: '0001_initial', sql: initialSchema },
+  { version: 2, name: '0002_logs', sql: logs },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
-export const EXPECTED_TABLES = ['settings', 'admin', 'sessions', 'app_secrets'];
+export const EXPECTED_TABLES = [
+  'settings', 'admin', 'sessions', 'app_secrets', 'logs', 'log_links', 'log_images', 'log_names', 'logs_fts',
+];
 
 export function schemaVersion(db: Db): number {
   return db.pragma('user_version', { simple: true }) as number;

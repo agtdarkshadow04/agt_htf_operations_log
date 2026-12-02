@@ -1,10 +1,14 @@
 /**
  * Validation rules shared by the browser and the server, so client and server validation cannot drift apart (FE-6).
- * The log form's rules arrive here with the logs (#7).
+ * The rules of an operations log are `validateLogInput()` below.
  *
  * Everything in this module is pure: no DOM, no Node APIs.
  */
+import { fieldError } from './errors';
 import type { FieldError } from './errors';
+import {
+  DEFAULT_GALAXY, canonicalGalaxy, isEventType, isGalacticCoordinates, isIsoDate, isSignificance, splitNames,
+} from './logFields';
 
 export type { FieldError } from './errors';
 
@@ -30,4 +34,150 @@ export function safeHttpUrl(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------------ operations logs (docs/PLAN.md §4)
+
+
+/** Limits of a log's fields, in Unicode code points. The body's 1,500 is the Google Form's limit. */
+export const LOG_LIMITS = {
+  title: 200,
+  body: 1500,
+  place: 200,
+  traveller: 100,
+  names: 1000,
+  link: 2000,
+  links: 5,
+  images: 3,
+  caption: 200,
+} as const;
+
+/** The title the form asked for: 4–6 words. Outside it is only a notice. */
+export const TITLE_WORDS = { min: 4, max: 6 } as const;
+
+export interface LogImageInput { url: string; caption: string; credit: string }
+
+/** A log as authors write it. Status, order and timestamps are the server's. */
+export interface LogInput {
+  title: string;
+  body: string;
+  startDate: string;
+  endDate: string;
+  significance: string;
+  eventType: string;
+  galaxy: string;
+  region: string;
+  system: string;
+  planet: string;
+  coordinates: string;
+  planetIndex: number | null;
+  reportingTraveller: string;
+  mentionedTravellers: string;
+  mentionedCivilizations: string;
+  links: string[];
+  images: LogImageInput[];
+}
+
+/** English field labels for the messages the server sends; the browser shows its own translated labels. */
+const LOG_LABELS: Record<string, string> = {
+  title: 'The title', body: 'The text', startDate: 'The start date', endDate: 'The end date', significance: 'The significance',
+  eventType: 'The event type', galaxy: 'The galaxy', region: 'The region', system: 'The system', planet: 'The planet',
+  coordinates: 'The galactic coordinates', planetIndex: 'The planet index', reportingTraveller: 'The reporting traveller',
+  mentionedTravellers: 'The mentioned travellers', mentionedCivilizations: 'The mentioned civilizations', links: 'The links',
+  images: 'The images',
+};
+
+const codePoints = (value: string) => [...value].length;
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * Checks and normalizes a log (FE-6: the browser runs the same rules). Text is trimmed; empty links and empty images
+ * are dropped. A title, name or caption may not start with `=`, so the published CSV never carries a spreadsheet formula
+ * (docs/PLAN.md §5). A title outside 4–6 words is a notice, never an error.
+ */
+export function validateLogInput(raw: Record<string, unknown>): ValidationResult<LogInput> {
+  const errors: FieldError[] = [];
+  const notices: FieldError[] = [];
+  const fail = (field: string, code: Parameters<typeof fieldError>[1], params?: Record<string, number>) => {
+    const base = field.split('.')[0];
+    errors.push(fieldError(field, code, LOG_LABELS[base] ?? field, params));
+  };
+  const required = (field: string, value: string, max: number) => {
+    if (!value) fail(field, 'required');
+    else if (codePoints(value) > max) fail(field, 'too_long', { max });
+  };
+  const optional = (field: string, value: string, max: number) => {
+    if (codePoints(value) > max) fail(field, 'too_long', { max });
+  };
+  const noFormula = (field: string, value: string) => {
+    if (value.startsWith('=')) fail(field, 'starts_with_equals');
+  };
+
+  const input: LogInput = {
+    title: text(raw.title),
+    body: typeof raw.body === 'string' ? raw.body.replace(/\r\n?/g, '\n').trim() : '',
+    startDate: text(raw.startDate),
+    endDate: text(raw.endDate),
+    significance: text(raw.significance),
+    eventType: text(raw.eventType),
+    galaxy: text(raw.galaxy) || DEFAULT_GALAXY,
+    region: text(raw.region),
+    system: text(raw.system),
+    planet: text(raw.planet),
+    coordinates: text(raw.coordinates).toUpperCase(),
+    planetIndex: raw.planetIndex === null || raw.planetIndex === undefined || raw.planetIndex === '' ? null : Number(raw.planetIndex),
+    reportingTraveller: text(raw.reportingTraveller),
+    mentionedTravellers: splitNames(text(raw.mentionedTravellers)).join(', '),
+    mentionedCivilizations: splitNames(text(raw.mentionedCivilizations)).join(', '),
+    links: (Array.isArray(raw.links) ? raw.links : []).map(text).filter(Boolean),
+    images: (Array.isArray(raw.images) ? raw.images : [])
+      .map((image) => (typeof image === 'object' && image !== null ? image as Record<string, unknown> : {}))
+      .map((image) => ({ url: text(image.url), caption: text(image.caption), credit: text(image.credit) }))
+      .filter((image) => image.url || image.caption || image.credit),
+  };
+
+  required('title', input.title, LOG_LIMITS.title);
+  noFormula('title', input.title);
+  required('body', input.body, LOG_LIMITS.body);
+  if (!input.startDate) fail('startDate', 'required');
+  else if (!isIsoDate(input.startDate)) fail('startDate', 'invalid_format');
+  if (input.endDate) {
+    if (!isIsoDate(input.endDate)) fail('endDate', 'invalid_format');
+    else if (isIsoDate(input.startDate) && input.endDate < input.startDate) fail('endDate', 'end_before_start');
+  }
+  if (!input.significance) fail('significance', 'required');
+  else if (!isSignificance(input.significance)) fail('significance', 'not_allowed');
+  if (!input.eventType) fail('eventType', 'required');
+  else if (!isEventType(input.eventType)) fail('eventType', 'not_allowed');
+  const galaxy = canonicalGalaxy(input.galaxy);
+  if (galaxy) input.galaxy = galaxy;
+  else fail('galaxy', 'not_allowed');
+  for (const field of ['region', 'system', 'planet'] as const) optional(field, input[field], LOG_LIMITS.place);
+  if (input.coordinates && !isGalacticCoordinates(input.coordinates)) fail('coordinates', 'invalid_format');
+  if (input.planetIndex !== null && !(Number.isInteger(input.planetIndex) && input.planetIndex >= 0 && input.planetIndex <= 15)) {
+    fail('planetIndex', 'out_of_range', { min: 0, max: 15 });
+  }
+  required('reportingTraveller', input.reportingTraveller, LOG_LIMITS.traveller);
+  for (const field of ['reportingTraveller', 'mentionedTravellers', 'mentionedCivilizations'] as const) noFormula(field, input[field]);
+  optional('mentionedTravellers', input.mentionedTravellers, LOG_LIMITS.names);
+  optional('mentionedCivilizations', input.mentionedCivilizations, LOG_LIMITS.names);
+  if (input.links.length > LOG_LIMITS.links) fail('links', 'too_many', { max: LOG_LIMITS.links });
+  input.links.forEach((link, index) => {
+    if (codePoints(link) > LOG_LIMITS.link) fail(`links.${index}`, 'too_long', { max: LOG_LIMITS.link });
+    else if (!safeHttpUrl(link)) fail(`links.${index}`, 'invalid_url');
+  });
+  if (input.images.length > LOG_LIMITS.images) fail('images', 'too_many', { max: LOG_LIMITS.images });
+  input.images.forEach((image, index) => {
+    if (image.url && (codePoints(image.url) > LOG_LIMITS.link || !safeHttpUrl(image.url))) fail(`images.${index}.url`, 'invalid_url');
+    for (const key of ['caption', 'credit'] as const) {
+      if (codePoints(image[key]) > LOG_LIMITS.caption) fail(`images.${index}.${key}`, 'too_long', { max: LOG_LIMITS.caption });
+      noFormula(`images.${index}.${key}`, image[key]);
+    }
+  });
+
+  const words = input.title.split(/\s+/).filter(Boolean).length;
+  if (input.title && (words < TITLE_WORDS.min || words > TITLE_WORDS.max)) {
+    notices.push(fieldError('title', 'word_count', LOG_LABELS.title, { min: TITLE_WORDS.min, max: TITLE_WORDS.max, count: words }));
+  }
+  return errors.length > 0 ? { ok: false, errors, notices } : { ok: true, value: input, notices };
 }

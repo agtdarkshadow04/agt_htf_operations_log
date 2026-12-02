@@ -89,7 +89,7 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 | Table | Columns (besides `id`, `created_at`, `updated_at`) |
 | --- | --- |
 | `logs` | `status` (`draft`, `submitted`, `changes_requested`, `published`, `rejected`, `unpublished`), `author_id` (member, nullable for imported logs), `title`, `body` (plain text with paragraphs, not Markdown: the CSV carries it raw), `start_date`, `end_date` (`YYYY-MM-DD` text), `significance`, `event_type`, `galaxy`, `region`, `system`, `planet`, `coordinates`, `planet_index` (0–15, optional, for portal glyphs only), `reporting_traveller`, `mentioned_travellers`, `mentioned_civilizations` (comma-separated text, exactly as the CSV needs), `sort_key` (integer, the CSV order, §5), `submitted_at`, `published_at`, `version` |
-| `log_events` | `log_id`, `actor` (member, Admin or import), `action` (`created`, `submitted`, `changes_requested`, `resubmitted`, `published`, `rejected`, `unpublished`, `revision_accepted`, …), `note`; a log's history, shown to its author and to Archivists. Replaces a single overwritten review-note column |
+| `log_events` (arrives with #9) | `log_id`, `actor` (member, Admin or import), `action` (`created`, `submitted`, `changes_requested`, `resubmitted`, `published`, `rejected`, `unpublished`, `revision_accepted`, …), `note`; a log's history, shown to its author and to Archivists. Replaces a single overwritten review-note column |
 | `log_names` | `log_id`, `kind` (`traveller` or `civilization`), `name`, `normalized_name`; derived from the comma-separated fields on every write, for traveller and civilization pages and filters |
 | `logs_fts` | FTS5 index over title, body, places and names |
 | `log_links` | `log_id`, `position` 1–5, `url` |
@@ -99,12 +99,17 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 | `members`, `member_sessions` | §9.4 / §9.5, plus `display_name` |
 | `settings`, `admin`, `sessions`, `app_secrets` | As in every AGT app |
 
+Step 4 (#7) creates `logs`, `log_links`, `log_images`, `log_names` and `logs_fts`. The columns and tables that need
+members or uploads arrive with them: `logs.author_id` (#6/#9), `log_events` and `log_revisions` (#9), and
+`log_images.upload_id` with `uploads` (#10).
+
 Controlled values live once in `src/lib/` and are shared by the form, the server and the import:
 
 - **Significance:** `Major`, `Minor`, `Low`, `Event Detail`, `Insignificant`.
 - **Event type:** `Political`, `Base`, `AGT Event`, `Anniversary`, `Community Event`, `Expedition`, `Lore`,
   `Org Notice`, `Knowledge`, `Exploration`, `Artistic`, `Natural Wonder`, `Heritage`, `Military`, `Embassy`.
-- **Galaxy:** the 256 No Man's Sky galaxies, default `Hyades`.
+- **Galaxy:** the 256 No Man's Sky galaxies, default `Hyades` (`GALAXIES` in `src/lib/logFields.ts`, from the list the
+  maintainer supplied; matched ignoring case, stored in its canonical spelling).
 
 These are the History App's own lists (from the sheet's *AGT Import History format* tab), so they change only in code,
 together with the History App. Display labels are translated; the stored values stay English (they go into the CSV).
