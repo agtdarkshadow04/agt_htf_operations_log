@@ -463,3 +463,22 @@ export const RevisionActionSchema = Type.Object({
   note: Type.Optional(Type.String({ maxLength: 5000, description: 'A note for the revision\'s author: required to request changes.' })),
 }, { additionalProperties: false });
 export const RevisionWithdrawQuery = Type.Object({ revisionVersion: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });
+
+// ------------------------------------------------------------------ the Admin's Logs tab (#9)
+
+export const AdminLogListQuery = Type.Object({
+  status: Type.Optional(Type.Union([
+    Type.Literal('submitted'), Type.Literal('changes_requested'), Type.Literal('published'), Type.Literal('rejected'), Type.Literal('unpublished'),
+  ], { description: 'Only logs in this status. Drafts are private to their authors and never listed.' })),
+  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
+  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+}, { additionalProperties: false });
+
+export const AdminLogPageSchema = Type.Object({
+  items: Type.Array(MemberLogSchema),
+  nextCursor: Nullable(Type.String()),
+  counts: Type.Object({
+    draft: Type.Integer(), submitted: Type.Integer(), changes_requested: Type.Integer(), published: Type.Integer(),
+    rejected: Type.Integer(), unpublished: Type.Integer(),
+  }, { description: 'Logs per status; drafts are only counted.' }),
+});

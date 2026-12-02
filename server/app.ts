@@ -12,6 +12,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify
 import { fieldError } from '../src/lib/errors';
 import type { FieldError } from '../src/lib/errors';
 import type { PublicSettings } from '../src/lib/api';
+import { registerAdminLogRoutes } from './adminLogRoutes';
 import { registerAdminRoutes } from './adminRoutes';
 import { iamStatus } from './iam';
 import { registerMemberLogRoutes } from './memberLogRoutes';
@@ -336,6 +337,7 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   await app.register(async (admin) => registerAdminRoutes(admin, context));
   registerMemberRoutes(app, context);
   registerMemberLogRoutes(app, context);
+  registerAdminLogRoutes(app, context);
 
   // ------------------------------------------------------------- built SPA
 

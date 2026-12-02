@@ -349,6 +349,33 @@ export function listMemberLogs(db: Db, options: { scope: 'mine'; authorId: strin
   return { items, next: rows.length > page.limit && lastRow ? { at: lastRow.list_at, id: lastRow.id } : null };
 }
 
+/**
+ * The Admin's Logs tab (#9): every log but drafts (private to their authors), last changed first, the ID breaking ties
+ * (API-8), optionally of one status.
+ */
+export function listAdminLogs(db: Db, options: { status: LogStatus | null }, page: { limit: number; after: MemberLogPosition | null }):
+  { items: MemberLogRecord[]; next: MemberLogPosition | null } {
+  const where = ["logs.status <> 'draft'"];
+  const values: (string | number)[] = [];
+  if (options.status) { where.push('logs.status = ?'); values.push(options.status); }
+  if (page.after) {
+    where.push('(logs.updated_at < ? OR (logs.updated_at = ? AND logs.id < ?))');
+    values.push(page.after.at, page.after.at, page.after.id);
+  }
+  const rows = db.prepare(`${FULL_LOG_SELECT} WHERE ${where.join(' AND ')} ORDER BY logs.updated_at DESC, logs.id DESC LIMIT ?`)
+    .all(...values, page.limit + 1) as FullLogRow[];
+  const items = rows.slice(0, page.limit).map((row) => toMemberLog(db, row));
+  const last = items.at(-1);
+  return { items, next: rows.length > page.limit && last ? { at: last.updatedAt, id: last.id } : null };
+}
+
+/** How many logs are in each status, drafts included (only their number), for the Admin's Logs tab. */
+export function logStatusCounts(db: Db): Record<LogStatus, number> {
+  const counts: Record<LogStatus, number> = { draft: 0, submitted: 0, changes_requested: 0, published: 0, rejected: 0, unpublished: 0 };
+  for (const row of db.prepare('SELECT status, count(*) AS n FROM logs GROUP BY status').all() as { status: LogStatus; n: number }[]) counts[row.status] = row.n;
+  return counts;
+}
+
 /** The header badges (#9): a member's logs and revisions waiting for them, and the review queue's size. */
 export function memberLogCounts(db: Db, memberId: string): { changesRequested: number; submitted: number } {
   const count = (sql: string, ...values: string[]) => (db.prepare(sql).get(...values) as { n: number }).n;

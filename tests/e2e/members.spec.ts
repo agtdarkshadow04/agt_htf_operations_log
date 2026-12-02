@@ -34,7 +34,8 @@ test.describe('members', () => {
     const adminContext = await browser.newContext({ storageState: ADMIN_STATE });
     const admin = await adminContext.newPage();
     await admin.goto('/admin');
-    await expect(admin.getByRole('tab', { name: 'Members' })).toHaveAttribute('aria-selected', 'true');
+    await expect(admin.getByRole('tab', { name: 'Operations logs' })).toHaveAttribute('aria-selected', 'true');
+    await admin.getByRole('tab', { name: 'Members' }).click();
 
     // Create, with the shared rules checked first.
     const create = admin.getByRole('region', { name: 'Create a member' });
@@ -93,6 +94,7 @@ test.describe('members', () => {
     await signIn(page, 'e2e.traveller', NEW_PASSWORD);
     await expect(account).toBeVisible();
     await admin.reload();
+    await admin.getByRole('tab', { name: 'Members' }).click();
     const row = admin.getByRole('listitem').filter({ hasText: 'e2e.traveller' });
     await row.getByText('Edit E2E Traveller').click();
     await row.getByLabel('Role').selectOption('Archivist');
