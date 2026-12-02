@@ -135,7 +135,7 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack, membe
 
       {historyAppUrl && (
         <a className="button button-primary log-history-link" href={historyAppUrl} target="_blank" rel="noopener noreferrer">
-          <span>{translations.openHistoryApp}</span>
+          <span>{translations.openInHistoryApp}</span>
           <ExternalLinkIcon />
         </a>
       )}

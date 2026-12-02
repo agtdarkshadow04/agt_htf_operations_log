@@ -29,6 +29,22 @@ test.describe('public page', () => {
     await expectNoAxeViolations(page, '/');
   });
 
+  test('promotes the AGT History App in the header, on the feed and in the footer (#12)', async ({ page }) => {
+    await page.goto('/');
+    const header = page.locator('.site-header').getByRole('link', { name: 'Open the AGT History App' });
+    await expect(header).toHaveAttribute('href', 'https://history.nms-agt.com/');
+    const banner = page.getByRole('region', { name: 'The complete HTF history' });
+    await expect(banner).toContainText('interactive timeline');
+    await expect(banner).toHaveCSS('border-top-color', 'rgb(224, 90, 168)');
+    await expect(banner.getByRole('link', { name: 'Open the AGT History App' })).toHaveAttribute('href', 'https://history.nms-agt.com/');
+    const footer = page.getByRole('navigation', { name: 'Footer links' }).getByRole('link', { name: 'AGT History App' });
+    await expect(footer).toHaveAttribute('href', 'https://history.nms-agt.com/');
+    for (const link of [header, banner.getByRole('link'), footer]) {
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
   test('wears the HTF theme: logo, brand, teal accents and the AGT subgroup line', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.brand-lockup img')).toHaveAttribute('src', '/HtfLogo-256.webp');
