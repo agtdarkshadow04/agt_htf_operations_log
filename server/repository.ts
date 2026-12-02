@@ -479,6 +479,13 @@ export function getPublishedLog(db: Db, id: string): ApiLog | null {
   return row ? toApiLog(db, row) : null;
 }
 
+/** The most recently published logs, newest first, with when each last changed: the Atom feed's entries (#15). */
+export function listRecentlyPublishedLogs(db: Db, limit: number): (ApiLog & { updatedAt: string })[] {
+  const rows = db.prepare(`SELECT ${LOG_COLUMNS}, updated_at FROM logs WHERE status = 'published'
+    ORDER BY published_at DESC, id DESC LIMIT ?`).all(limit) as (LogRow & { updated_at: string })[];
+  return rows.map((row) => ({ ...toApiLog(db, row), updatedAt: row.updated_at }));
+}
+
 /** The position after a log in the feed: its start date and ID (API-8). */
 export interface LogFeedPosition { startDate: string; id: string }
 

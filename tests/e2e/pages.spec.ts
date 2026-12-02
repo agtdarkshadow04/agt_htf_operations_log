@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { ADMIN_STATE, E2E_ADMIN, expect, test } from './fixtures';
+import { ADMIN_STATE, E2E_ADMIN, E2E_PORT, expect, test } from './fixtures';
 
 // Both entries load cleanly, sign-in works through the UI, controls have accessible names, and axe finds no
 // WCAG 2.2 AA violations (TEST-6, A11Y-1, A11Y-3, A11Y-5). Console errors and CSP violations fail every test.
@@ -43,6 +43,21 @@ test.describe('public page', () => {
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
+  });
+
+  test('links the Atom feed from the footer and the page head, for feed readers (#15)', async ({ page }) => {
+    await page.goto('/');
+    const footer = page.getByRole('navigation', { name: 'Footer links' }).getByRole('link', { name: 'Atom feed' });
+    await expect(footer).toHaveAttribute('href', '/api/published-logs.atom');
+    const alternate = page.locator('head link[rel="alternate"][type="application/atom+xml"]');
+    await expect(alternate).toHaveAttribute('href', '/api/published-logs.atom');
+    await expect(alternate).toHaveAttribute('title', 'HTF Operations Log');
+    const response = await page.request.get('/api/published-logs.atom');
+    expect(response.headers()['content-type']).toBe('application/atom+xml; charset=utf-8');
+    const xml = await response.text();
+    expect(xml).toContain('<title type="text">HTF/ITF Embassy Exchange</title>');
+    expect(xml).toMatch(new RegExp(`href="http://127\\.0\\.0\\.1:${E2E_PORT}/\\?log=[0-9a-f-]{36}"`));
+    expect(xml).not.toContain('Not Yet Reviewed Draft Log');
   });
 
   test('wears the HTF theme: logo, brand, teal accents and the AGT subgroup line', async ({ page }) => {

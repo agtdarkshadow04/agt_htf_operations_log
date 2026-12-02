@@ -266,7 +266,7 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `rateLimits.setup` | `max: 10`, `windowMinutes: 15` | First-run setup attempts per client. |
 | `rateLimits.adminUploads` | `max: 120`, `windowMinutes: 15` | Admin uploads per client: sheet imports (previews included). |
 | `rateLimits.memberUploads` | `max: 60`, `windowMinutes: 15` | Image uploads per client by members. |
-| `site.publicUrl` | none | The app's public address, for example `https://logs.nms-htf.com`. The published CSV links uploaded images with it; members can upload images only while it is set. See [Images](#images). |
+| `site.publicUrl` | none | The app's public address, for example `https://logs.nms-htf.com`. The published CSV links uploaded images with it, and the [Atom feed](#the-atom-feed) its entries; members can upload images and the Atom feed is served only while it is set. See [Images](#images). |
 | `iam.baseUrl` | none | AGT IAM's address: `https://`, or `http://` only to a loopback host; no credentials, query or fragment. |
 | `iam.appId` | none | The App ID registered for this app in AGT IAM. |
 | `iam.timeoutSeconds` | `10` | How long to wait for AGT IAM's answer (1–60). |
@@ -491,6 +491,15 @@ see it; anyone else gets `404`. Images are served with their detected type, `Con
 
 An upload no log uses (removed from a log, on a deleted log, or never put on one) is deleted by a daily clean-up, a day
 after it was uploaded at the earliest. Uploads are in every backup and come back with a restore.
+
+### The Atom feed
+
+`/api/published-logs.atom` is an Atom feed of the 50 most recently published logs, newest first: each entry has the
+log's title, its dates, place and text, its reporting traveller, its event type and significance as categories, and an
+absolute link to its page. Feed readers and Discord bots can follow it to learn of new logs; the server itself never
+sends anything anywhere. The feed is linked in the footer (**Atom feed**) and from the page's head, so readers find it
+from the home page's address. It needs `site.publicUrl` for its absolute links: without it, the feed answers `404` and
+the page does not link it.
 
 ### The published CSV
 

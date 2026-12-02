@@ -132,6 +132,7 @@ export const PublicSettingsSchema = Type.Object({
   maintainerUrl: Type.String({ description: 'Link of the maintainer credit.' }),
   htfUrl: Type.String({ description: 'The main HTF website (`site.htfUrl`).' }),
   iam: Type.Object({ signIn: Type.Boolean({ description: 'True while AGT sign-in is on and configured (IAM-1).' }) }),
+  atomFeed: Type.Boolean({ description: 'True while the Atom feed is served (`site.publicUrl` is set, #15).' }),
   uploads: Type.Object({
     enabled: Type.Boolean({ description: 'True while members can upload images (`site.publicUrl` is set, #10).' }),
     maxImageBytes: Type.Integer({ description: 'The largest image accepted (`uploads.maxImageBytes`).' }),

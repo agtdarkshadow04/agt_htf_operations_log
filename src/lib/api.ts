@@ -14,6 +14,8 @@ export interface PublicSettings {
   htfUrl: string;
   /** AGT sign-in (IAM-1): `signIn` while it is on and configured. */
   iam: { signIn: boolean };
+  /** The Atom feed (#15), served while `site.publicUrl` is set. */
+  atomFeed: boolean;
   /** Image uploads (#10): `enabled` while `site.publicUrl` is set. */
   uploads: { enabled: boolean; maxImageBytes: number };
 }
