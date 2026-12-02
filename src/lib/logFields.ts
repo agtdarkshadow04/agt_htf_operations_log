@@ -1,0 +1,99 @@
+/**
+ * The fields of an operations log that the AGT History App and the published CSV depend on (docs/PLAN.md §4): the
+ * controlled values, the AGT stardate and date helpers. Shared by the server and the browser; pure, no DOM.
+ */
+
+/** Significance levels, most significant first. Stored and published in English (they go into the CSV). */
+export const SIGNIFICANCES = ['Major', 'Minor', 'Low', 'Event Detail', 'Insignificant'] as const;
+export type Significance = (typeof SIGNIFICANCES)[number];
+
+/** Event types, as the AGT History App knows them (the sheet's *AGT Import History format* tab). */
+export const EVENT_TYPES = [
+  'Political', 'Base', 'AGT Event', 'Anniversary', 'Community Event', 'Expedition', 'Lore', 'Org Notice', 'Knowledge',
+  'Exploration', 'Artistic', 'Natural Wonder', 'Heritage', 'Military', 'Embassy',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+/**
+ * The 256 galaxies of No Man's Sky, in game order (1 = Euclid), with the spellings the AGT History App uses. Supplied by
+ * the maintainer from the No Man's Sky wiki's galaxy list.
+ */
+export const GALAXIES = [
+  'Euclid', 'Hilbert Dimension', 'Calypso', 'Hesperius Dimension', 'Hyades', 'Ickjamatew', 'Budullangr', 'Kikolgallr',
+  'Eltiensleen', 'Eissentam', 'Elkupalos', 'Aptarkaba', 'Ontiniangp', 'Odiwagiri', 'Ogtialabi', 'Muhacksonto',
+  'Hitonskyer', 'Rerasmutul', 'Isdoraijung', 'Doctinawyra', 'Loychazinq', 'Zukasizawa', 'Ekwathore', 'Yeberhahne',
+  'Twerbetek', 'Sivarates', 'Eajerandal', 'Aldukesci', 'Wotyarogii', 'Sudzerbal', 'Maupenzhay', 'Sugueziume',
+  'Brogoweldian', 'Ehbogdenbu', 'Ijsenufryos', 'Nipikulha', 'Autsurabin', 'Lusontrygiamh', 'Rewmanawa', 'Ethiophodhe',
+  'Urastrykle', 'Xobeurindj', 'Oniijialdu', 'Wucetosucc', 'Ebyeloof', 'Odyavanta', 'Milekistri', 'Waferganh',
+  'Agnusopwit', 'Teyaypilny', 'Zalienkosm', 'Ladgudiraf', 'Mushonponte', 'Amsentisz', 'Fladiselm', 'Laanawemb',
+  'Ilkerloor', 'Davanossi', 'Ploehrliou', 'Corpinyaya', 'Leckandmeram', 'Quulngais', 'Nokokipsechl', 'Rinblodesa',
+  'Loydporpen', 'Ibtrevskip', 'Elkowaldb', 'Heholhofsko', 'Yebrilowisod', 'Husalvangewi', 'Ovna\'uesed', 'Bahibusey',
+  'Nuybeliaure', 'Doshawchuc', 'Ruckinarkh', 'Thorettac', 'Nuponoparau', 'Moglaschil', 'Uiweupose', 'Nasmilete',
+  'Ekdaluskin', 'Hakapanasy', 'Dimonimba', 'Cajaccari', 'Olonerovo', 'Umlanswick', 'Henayliszm', 'Utzenmate',
+  'Umirpaiya', 'Paholiang', 'Iaereznika', 'Yudukagath', 'Boealalosnj', 'Yaevarcko', 'Coellosipp', 'Wayndohalou',
+  'Smoduraykl', 'Apmaneessu', 'Hicanpaav', 'Akvasanta', 'Tuychelisaor', 'Rivskimbe', 'Daksanquix', 'Kissonlin',
+  'Aediabiel', 'Ulosaginyik', 'Roclaytonycar', 'Kichiaroa', 'Irceauffey', 'Nudquathsenfe', 'Getaizakaal',
+  'Hansolmien', 'Bloytisagra', 'Ladsenlay', 'Luyugoslasr', 'Ubredhatk', 'Cidoniana', 'Jasinessa', 'Torweierf',
+  'Saffneckm', 'Thnistner', 'Dotusingg', 'Luleukous', 'Jelmandan', 'Otimanaso', 'Enjaxusanto', 'Sezviktorew',
+  'Zikehpm', 'Bephembah', 'Broomerrai', 'Meximicka', 'Venessika', 'Gaiteseling', 'Zosakasiro', 'Drajayanes',
+  'Ooibekuar', 'Urckiansi', 'Dozivadido', 'Emiekereks', 'Meykinunukur', 'Kimycuristh', 'Roansfien', 'Isgarmeso',
+  'Daitibeli', 'Gucuttarik', 'Enlaythie', 'Drewweste', 'Akbulkabi', 'Homskiw', 'Zavainlani', 'Jewijkmas',
+  'Itlhotagra', 'Podalicess', 'Hiviusauer', 'Halsebenk', 'Puikitoac', 'Gaybakuaria', 'Grbodubhe', 'Rycempler',
+  'Indjalala', 'Fontenikk', 'Pasycihelwhee', 'Ikbaksmit', 'Telicianses', 'Oyleyzhan', 'Uagerosat', 'Impoxectin',
+  'Twoodmand', 'Hilfsesorbs', 'Ezdaranit', 'Wiensanshe', 'Ewheelonc', 'Litzmantufa', 'Emarmatosi', 'Mufimbomacvi',
+  'Wongquarum', 'Hapirajua', 'Igbinduina', 'Wepaitvas', 'Sthatigudi', 'Yekathsebehn', 'Ebedeagurst', 'Nolisonia',
+  'Ulexovitab', 'Iodhinxois', 'Irroswitzs', 'Bifredait', 'Beiraghedwe', 'Yeonatlak', 'Cugnatachh', 'Nozoryenki',
+  'Ebralduri', 'Evcickcandj', 'Ziybosswin', 'Heperclait', 'Sugiuniam', 'Aaseertush', 'Uglyestemaa', 'Horeroedsh',
+  'Drundemiso', 'Ityanianat', 'Purneyrine', 'Dokiessmat', 'Nupiacheh', 'Dihewsonj', 'Rudrailhik', 'Tweretnort',
+  'Snatreetze', 'Iwundaracos', 'Digarlewena', 'Erquagsta', 'Logovoloin', 'Boyaghosganh', 'Kuolungau', 'Pehneldept',
+  'Yevettiiqidcon', 'Sahliacabru', 'Noggalterpor', 'Chmageaki', 'Veticueca', 'Vittesbursul', 'Nootanore',
+  'Innebdjerah', 'Kisvarcini', 'Cuzcogipper', 'Pamanhermonsu', 'Brotoghek', 'Mibittara', 'Huruahili', 'Raldwicarn',
+  'Ezdartlic', 'Badesclema', 'Isenkeyan', 'Iadoitesu', 'Yagrovoisi', 'Ewcomechio', 'Inunnunnoda', 'Dischiutun',
+  'Yuwarugha', 'Ialmendra', 'Reponudrle', 'Rinjanagrbo', 'Zeziceloh', 'Oeileutasc', 'Zicniijinis', 'Dugnowarilda',
+  'Neuxoisan', 'Ilmenhorn', 'Rukwatsuku', 'Nepitzaspru', 'Chcehoemig', 'Haffneyrin', 'Uliciawai', 'Tuhgrespod',
+  'Iousongola', 'Odyalutai',
+] as const;
+export type Galaxy = (typeof GALAXIES)[number];
+
+const GALAXY_BY_NAME = new Map<string, Galaxy>(GALAXIES.map((galaxy) => [galaxy.toLowerCase(), galaxy]));
+
+/** The galaxy's canonical spelling, matched ignoring case and surrounding spaces, or null for an unknown name. */
+export const canonicalGalaxy = (value: string): Galaxy | null => GALAXY_BY_NAME.get(value.trim().toLowerCase()) ?? null;
+
+/** The HTF's home galaxy, the default of a new log. */
+export const DEFAULT_GALAXY = 'Hyades';
+
+export const isSignificance = (value: string): value is Significance => (SIGNIFICANCES as readonly string[]).includes(value);
+export const isEventType = (value: string): value is EventType => (EVENT_TYPES as readonly string[]).includes(value);
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** True for a real calendar date written `YYYY-MM-DD`. */
+export function isIsoDate(value: string): boolean {
+  const match = ISO_DATE.exec(value);
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The AGT stardate of a date, as the sheet computes it: the year plus 1716, then the day and the month, each with two
+ * digits (`2019-03-09` → `3735.09.03`). Empty for anything that is not a date.
+ */
+export function agtStardate(isoDate: string): string {
+  const match = ISO_DATE.exec(isoDate);
+  if (!match || !isIsoDate(isoDate)) return '';
+  return `${Number(match[1]) + 1716}.${match[3]}.${match[2]}`;
+}
+
+/** Galactic coordinates as No Man's Sky shows them: four groups of four hexadecimal digits. */
+const COORDINATES = /^[0-9A-F]{4}:[0-9A-F]{4}:[0-9A-F]{4}:[0-9A-F]{4}$/i;
+export const isGalacticCoordinates = (value: string): boolean => COORDINATES.test(value);
+
+/** The names in a comma-separated list such as "Mentioned Traveller(s)": trimmed, empty ones dropped. */
+export function splitNames(value: string): string[] {
+  return value.split(',').map((name) => name.trim()).filter(Boolean);
+}
+
+/** A name as matched across logs: trimmed, inner spaces collapsed, lowercased. */
+export const normalizeName = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase();

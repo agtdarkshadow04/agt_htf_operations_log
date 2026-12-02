@@ -537,7 +537,8 @@ describe('logs and backups', () => {
     const snapshot = new Database(snapshotPath, { readonly: true });
     const tables = (snapshot.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
     snapshot.close();
-    assert.equal(tables.some((name) => /log/.test(name)), false, `no log tables in ${tables.join(', ')}`);
+    // The log store's tables (not the operations logs, which are data).
+    for (const table of ['server_log', 'audit_log', 'log_meta']) assert.equal(tables.includes(table), false, `${table} is not in ${tables.join(', ')}`);
 
     const auditBefore = auditEntries(test).map((entry) => entry.id);
     const serverBefore = serverEntries(test).map((entry) => entry.id);
@@ -555,7 +556,7 @@ describe('logs and backups', () => {
     assert.equal(restore.actorType, 'admin');
     assert.equal(restore.actor, ADMIN.username);
     assert.equal(restore.details.action, 'restore');
-    assert.deepEqual(restore.details.counts, {});
+    assert.deepEqual(restore.details.counts, { logs: 0 });
     assert.ok(restore.details.preRestoreBackup);
 
     // The restored instance keeps writing to the same log store.

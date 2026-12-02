@@ -15,6 +15,7 @@ import type { Db } from './db';
 import type { RecoverySession } from './dataWrite';
 import { HttpError } from './http';
 import { parseStoredHash } from './passwords';
+import { contentCounts } from './repository';
 import { settingOrDefault } from './context';
 import { openSafeZip, writeZip, ZipRejectedError } from './zip';
 import Database from 'better-sqlite3';
@@ -178,7 +179,7 @@ export interface RestoreReport {
   appVersion: string;
   schemaVersion: number;
   upgradedFromSchemaVersion: number | null;
-  /** Rows per content table; empty until the app has content tables (#7). */
+  /** Rows per content table of the backup. */
   counts: Record<string, number>;
   adminUsername: string | null;
   ignoredSettings: { key: string; reason: string }[];
@@ -322,7 +323,7 @@ async function stageRestore(context: AppContext, zipPath: string): Promise<Stage
         appVersion: manifest.appVersion,
         schemaVersion: SCHEMA_VERSION,
         upgradedFromSchemaVersion: version < SCHEMA_VERSION ? version : null,
-        counts: {},
+        counts: contentCounts(db),
         adminUsername: admin?.username ?? null,
         ignoredSettings,
         droppedFiles,

@@ -90,7 +90,6 @@ a {
   transform: rotate(360deg) scale(1.15);
 }
 
-.state-panel,
 .history-app-panel {
   margin-bottom: 1.5rem;
   padding: clamp(1.5rem, 4vw, 2.5rem);
@@ -246,18 +245,6 @@ a {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: clamp(0.76rem, 1.5vw, 0.9rem);
   line-height: 1.7;
-}
-.state-panel h2 {
-  margin: 0.45rem 0;
-  color: #fff;
-  font-size: clamp(1.2rem, 3vw, 2rem);
-  text-transform: uppercase;
-}
-.state-panel p {
-  max-width: 48rem;
-  margin: 0.45rem 0 0;
-  color: var(--muted);
-  line-height: 1.6;
 }
 .site-footer {
   margin-top: auto;
@@ -435,6 +422,267 @@ a {
     transform: scale(0.97) translateY(8px);
   }
 }
+/* ------------------------------------------------------------- the feed and log pages (#7) */
+
+.log-feed > h2 {
+  margin: 0 0 1rem;
+  color: #fff;
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.log-list {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+  list-style: none;
+}
+
+.log-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(17, 17, 17, 0.91);
+  box-shadow: var(--shadow);
+}
+
+.log-card:hover {
+  border-color: var(--line-strong);
+}
+
+.log-card-image {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;
+  object-fit: cover;
+  background: var(--surface-soft);
+}
+
+.image-fallback {
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.log-card-body {
+  padding: 1.1rem 1.25rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.log-card h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.log-card h3 a {
+  color: #fff;
+  text-decoration: none;
+}
+
+.log-card h3 a:hover {
+  color: var(--agt-orange);
+  text-decoration: underline;
+}
+
+.log-badges {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.log-badge {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--agt-orange);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Major-significance logs: the second place the plan gives magenta. */
+.log-badge.significance-major {
+  border-color: var(--htf-magenta);
+  color: var(--htf-magenta);
+}
+
+.log-date,
+.log-places,
+.log-reporter,
+.log-mono {
+  margin: 0;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.log-excerpt {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.log-feed-status:empty {
+  display: none;
+}
+
+.log-feed-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.log-feed-more {
+  margin-top: 1.5rem;
+}
+
+.log-page {
+  max-width: 60rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.log-back {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.log-page h1 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(1.8rem, 5vw, 3.5rem);
+  line-height: 1.05;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.log-page h1:focus {
+  outline: none;
+}
+
+.log-body p {
+  max-width: 48rem;
+  margin: 0 0 1rem;
+  color: var(--text);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.log-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.log-figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.log-image {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  display: block;
+  object-fit: cover;
+}
+
+.log-figure figcaption {
+  padding: 0.6rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.log-credit {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.log-details {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) 1fr;
+  gap: 0.5rem 1.25rem;
+}
+
+.log-details dt {
+  color: var(--agt-orange);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.log-details dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.log-links h2 {
+  margin: 0.5rem 0;
+  color: #fff;
+  font-size: 1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.log-links ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.log-links a {
+  overflow-wrap: anywhere;
+}
+
+.log-history-link {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+
+@media (max-width: 520px) {
+  .log-details {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 760px) {
   .header-content {
     min-height: 4.35rem;
@@ -464,7 +712,6 @@ a {
 
 /* Long words in headings wrap at large text sizes instead of widening the page (UI-12, A11Y-6). */
 .intro h1,
-.state-panel h2,
 .history-app-panel h2 {
   overflow-wrap: anywhere;
 }

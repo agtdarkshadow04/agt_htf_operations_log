@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PublicSettings } from './lib/api';
 import { apiRequest } from './lib/client';
+import { logHref, logIdFromSearch } from './lib/logView';
 import { loadSettings, saveSettings } from './lib/settings';
 import { safeHttpUrl } from './lib/validation';
 import { formatTranslation, getTranslations } from './translations';
 import { BugIcon, ExternalLinkIcon, HistoryIcon, SettingsIcon } from './components/Icons';
+import { LogFeed } from './components/LogFeed';
+import { LogPage } from './components/LogPage';
 import { MaintenanceNotice } from './components/MaintenanceNotice';
 import { SettingsModal } from './components/SettingsModal';
 
@@ -25,7 +28,37 @@ function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [publicSettings, setPublicSettings] = useState<PublicSettings>(DEFAULT_PUBLIC_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
+  const [logId, setLogId] = useState(() => logIdFromSearch(window.location.search));
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null);
+  const returnedToFeed = useRef(false);
   const translations = getTranslations(settings.locale);
+
+  // No router (STACK-2): `?log=<id>` opens a log (FE-4); history navigation follows the URL.
+  useEffect(() => {
+    const follow = () => setLogId(logIdFromSearch(window.location.search));
+    window.addEventListener('popstate', follow);
+    return () => window.removeEventListener('popstate', follow);
+  }, []);
+
+  const openLog = useCallback((id: string) => {
+    window.history.pushState(null, '', logHref(id));
+    setLogId(id);
+    window.scrollTo(0, 0);
+  }, []);
+
+  const showFeed = useCallback(() => {
+    window.history.pushState(null, '', '/');
+    returnedToFeed.current = true;
+    setLogId(null);
+  }, []);
+
+  // Back on the feed, focus moves to its heading (A11Y-3).
+  useEffect(() => {
+    if (logId === null && returnedToFeed.current) {
+      returnedToFeed.current = false;
+      pageHeadingRef.current?.focus();
+    }
+  }, [logId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,26 +157,29 @@ function App() {
       <MaintenanceNotice className="maintenance-notice" text={translations.maintenanceNotice} />
 
       <main id="main-content" className="main-content">
-        <section className="intro" aria-labelledby="page-heading">
-          <h1 id="page-heading">{translations.pageHeading}</h1>
-          <p>{translations.pageIntro}</p>
-        </section>
+        {logId !== null ? (
+          <LogPage id={logId} locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onBack={showFeed} />
+        ) : (
+          <>
+            <section className="intro" aria-labelledby="page-heading">
+              <h1 id="page-heading" ref={pageHeadingRef} tabIndex={-1}>{translations.pageHeading}</h1>
+              <p>{translations.pageIntro}</p>
+            </section>
 
-        {historyAppUrl && (
-          <section className="history-app-panel" aria-labelledby="history-app-heading">
-            <h2 id="history-app-heading">{translations.historyAppHeading}</h2>
-            <p>{translations.historyAppText}</p>
-            <a className="button button-primary" href={historyAppUrl} target="_blank" rel="noopener noreferrer">
-              <span>{translations.openHistoryApp}</span>
-              <ExternalLinkIcon />
-            </a>
-          </section>
+            {historyAppUrl && (
+              <section className="history-app-panel" aria-labelledby="history-app-heading">
+                <h2 id="history-app-heading">{translations.historyAppHeading}</h2>
+                <p>{translations.historyAppText}</p>
+                <a className="button button-primary" href={historyAppUrl} target="_blank" rel="noopener noreferrer">
+                  <span>{translations.openHistoryApp}</span>
+                  <ExternalLinkIcon />
+                </a>
+              </section>
+            )}
+
+            <LogFeed locale={settings.locale} translations={translations} onOpen={openLog} />
+          </>
         )}
-
-        <section className="state-panel" aria-labelledby="archive-heading">
-          <h2 id="archive-heading">{translations.archiveHeading}</h2>
-          <p>{translations.archiveComingSoon}</p>
-        </section>
       </main>
 
       <footer className="site-footer">

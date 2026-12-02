@@ -1,0 +1,37 @@
+/** Pure helpers for showing operations logs (#7): dates in the reader's language, excerpts, places, deep links. */
+import { isIsoDate } from './logFields';
+import { isUuidV4 } from './validation';
+
+/**
+ * A `YYYY-MM-DD` date in the reader's language (I18N-5). Log dates are days, not instants, so they are formatted in UTC
+ * and never shift with the reader's time zone.
+ */
+export function formatLogDate(isoDate: string, locale: string): string {
+  if (!isIsoDate(isoDate)) return isoDate;
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+/** The start of a log's text for a card: its first paragraph, cut at a word boundary with an ellipsis. */
+export function logExcerpt(body: string, maxLength = 240): string {
+  const first = body.split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim();
+  const characters = [...first];
+  if (characters.length <= maxLength) return first;
+  const cut = characters.slice(0, maxLength).join('');
+  const space = cut.lastIndexOf(' ');
+  return `${(space > maxLength * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '')}…`;
+}
+
+/** Where a log happened, from the galaxy down: the parts it names, in order. */
+export function logPlaces(log: { galaxy: string; region: string; system: string; planet: string }): string[] {
+  return [log.galaxy, log.region, log.system, log.planet].map((part) => part.trim()).filter(Boolean);
+}
+
+/** The deep link of a log page (FE-4). */
+export const logHref = (id: string): string => `?log=${encodeURIComponent(id)}`;
+
+/** The log a URL's query string opens, or null for the feed. */
+export function logIdFromSearch(search: string): string | null {
+  const id = new URLSearchParams(search).get('log')?.trim().toLowerCase() ?? '';
+  return isUuidV4(id) ? id : null;
+}

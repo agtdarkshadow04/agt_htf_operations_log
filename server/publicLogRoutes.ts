@@ -1,0 +1,63 @@
+/** The public reads of operations logs (#7): the feed and one log, published logs only, public fields only (API-3). */
+import type { FastifyInstance } from 'fastify';
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
+import { Type } from '@sinclair/typebox';
+import { isIsoDate } from '../src/lib/logFields';
+import { isUuidV4 } from '../src/lib/validation';
+import type { AppContext } from './context';
+import { HttpError } from './http';
+import { SECURITY, errorResponses } from './openapi';
+import { getPublishedLog, listPublishedLogs } from './repository';
+import type { LogFeedPosition } from './repository';
+import { ApiLogSchema, LogListQuery, LogPageSchema } from './schemas';
+
+/** Feed cursors are opaque to clients (API-8): base64url of the last log's start date and ID. */
+export function encodeLogCursor(position: LogFeedPosition): string {
+  return Buffer.from(JSON.stringify([position.startDate, position.id])).toString('base64url');
+}
+
+export function decodeLogCursor(cursor: string): LogFeedPosition | null {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (!Array.isArray(value) || value.length !== 2) return null;
+    const [startDate, id] = value as unknown[];
+    if (typeof startDate !== 'string' || typeof id !== 'string' || !isIsoDate(startDate) || !isUuidV4(id)) return null;
+    return { startDate, id };
+  } catch {
+    return null;
+  }
+}
+
+export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppContext): void {
+  const app = fastify.withTypeProvider<TypeBoxTypeProvider>();
+
+  app.get('/api/logs', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'listLogs', tags: ['public'],
+      summary: 'Lists published operations logs, newest start date first, a page at a time.',
+      security: SECURITY.public,
+      querystring: LogListQuery,
+      response: { 200: LogPageSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const after = request.query.cursor === undefined ? null : decodeLogCursor(request.query.cursor);
+    if (request.query.cursor !== undefined && after === null) throw new HttpError(400, 'invalid_request', 'The cursor is invalid.');
+    const page = listPublishedLogs(context.db, { limit: request.query.limit ?? 50, after });
+    return { items: page.items, nextCursor: page.next ? encodeLogCursor(page.next) : null };
+  });
+
+  app.get('/api/logs/:id', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getLog', tags: ['public'], summary: 'Returns a published operations log.',
+      security: SECURITY.public,
+      params: Type.Object({ id: Type.String({ maxLength: 64 }) }, { additionalProperties: false }),
+      response: { 200: ApiLogSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const log = isUuidV4(request.params.id) ? getPublishedLog(context.db, request.params.id.toLowerCase()) : null;
+    if (!log) throw new HttpError(404, 'not_found', 'Log not found.');
+    return log;
+  });
+}

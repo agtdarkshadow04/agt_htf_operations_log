@@ -47,7 +47,9 @@ describe('database migrations', () => {
   it('uses STRICT tables with record timestamps (DATA-8)', () => {
     const db = openDatabase(path.join(dir, 'strict.sqlite'));
     try {
-      for (const table of EXPECTED_TABLES) {
+      // Child rows of a log and the derived search index carry no timestamps of their own (DATA-8).
+      const children = ['log_links', 'log_images', 'log_names', 'logs_fts'];
+      for (const table of EXPECTED_TABLES.filter((name) => !children.includes(name))) {
         const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }).sql;
         assert.match(sql, /\) STRICT$/, `${table} is STRICT`);
         const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);

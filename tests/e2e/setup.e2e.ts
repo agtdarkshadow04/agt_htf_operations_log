@@ -1,4 +1,5 @@
 import { ADMIN_STATE, E2E_ADMIN, E2E_SETUP_PASSWORD, expect, test } from './fixtures';
+import { seedLogs } from './seed';
 
 // First-run setup through the UI (AUTH-5), once, as the setup project the other tests depend on (TEST-6).
 
@@ -13,4 +14,8 @@ test('first-run setup creates the admin account and signs in', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
   await page.context().storageState({ path: ADMIN_STATE });
+});
+
+test('seeds operations logs for the feed tests', () => {
+  expect(seedLogs().published).toBe(22);
 });

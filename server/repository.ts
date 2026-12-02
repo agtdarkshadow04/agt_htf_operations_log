@@ -1,4 +1,7 @@
 /** All SQL of the main database (SRV-4), parameterized. Every function that writes calls `assertDataWrite()` (BAK-8). */
+import { randomUUID } from 'node:crypto';
+import type { ApiLog, ApiLogImage } from '../src/lib/api';
+import { normalizeName, splitNames } from '../src/lib/logFields';
 import type { Db } from './db';
 import { assertDataWrite } from './dataWrite';
 
@@ -94,4 +97,147 @@ export function createSecretIfMissing(db: Db, name: string, create: () => string
 
 export function getSecret(db: Db, name: string): string | null {
   return (db.prepare('SELECT value FROM app_secrets WHERE name = ?').get(name) as { value: string } | undefined)?.value ?? null;
+}
+
+// ---------------------------------------------------------------- operations logs (#7)
+
+export type LogStatus = 'draft' | 'submitted' | 'changes_requested' | 'published' | 'rejected' | 'unpublished';
+
+/**
+ * A log as stored. Links and images keep their positions (1-based, in array order), so a log imported from the sheet
+ * can keep an empty Link 1 or Image 1 next to a filled one; authors' input has none (validateLogInput() drops them).
+ */
+export interface StoredLog {
+  title: string;
+  body: string;
+  startDate: string;
+  endDate: string;
+  significance: string;
+  eventType: string;
+  galaxy: string;
+  region: string;
+  system: string;
+  planet: string;
+  coordinates: string;
+  planetIndex: number | null;
+  reportingTraveller: string;
+  mentionedTravellers: string;
+  mentionedCivilizations: string;
+  links: string[];
+  images: ApiLogImage[];
+  status: LogStatus;
+  sortKey: number | null;
+  submittedAt: string | null;
+  publishedAt: string | null;
+}
+
+interface LogRow {
+  id: string;
+  title: string;
+  body: string;
+  start_date: string;
+  end_date: string;
+  significance: string;
+  event_type: string;
+  galaxy: string;
+  region: string;
+  system: string;
+  planet: string;
+  coordinates: string;
+  reporting_traveller: string;
+  mentioned_travellers: string;
+  mentioned_civilizations: string;
+  published_at: string | null;
+}
+
+/** Writes the derived rows of a log: its names (for the traveller and civilization pages) and its search entry. */
+function writeLogIndexes(db: Db, id: string, log: StoredLog): void {
+  db.prepare('DELETE FROM log_names WHERE log_id = ?').run(id);
+  const insertName = db.prepare('INSERT OR IGNORE INTO log_names (log_id, kind, name, normalized_name) VALUES (?, ?, ?, ?)');
+  const names: [string, string][] = [
+    ...(log.reportingTraveller.trim() ? [['reporting_traveller', log.reportingTraveller.trim()] as [string, string]] : []),
+    ...splitNames(log.mentionedTravellers).map((name) => ['mentioned_traveller', name] as [string, string]),
+    ...splitNames(log.mentionedCivilizations).map((name) => ['civilization', name] as [string, string]),
+  ];
+  for (const [kind, name] of names) insertName.run(id, kind, name, normalizeName(name));
+  db.prepare('DELETE FROM logs_fts WHERE log_id = ?').run(id);
+  db.prepare('INSERT INTO logs_fts (log_id, title, body, places, names) VALUES (?, ?, ?, ?, ?)').run(
+    id, log.title, log.body,
+    [log.galaxy, log.region, log.system, log.planet].filter(Boolean).join(' '),
+    names.map(([, name]) => name).join(' '),
+  );
+}
+
+/** Stores a new log with its links, images and derived rows, in one transaction. Returns its ID. */
+export function insertLog(db: Db, log: StoredLog): string {
+  assertDataWrite('insertLog()');
+  const id = randomUUID();
+  const timestamp = now();
+  db.transaction(() => {
+    db.prepare(`INSERT INTO logs (id, status, title, body, start_date, end_date, significance, event_type, galaxy, region,
+      system, planet, coordinates, planet_index, reporting_traveller, mentioned_travellers, mentioned_civilizations,
+      sort_key, submitted_at, published_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      id, log.status, log.title, log.body, log.startDate, log.endDate, log.significance, log.eventType, log.galaxy,
+      log.region, log.system, log.planet, log.coordinates, log.planetIndex, log.reportingTraveller,
+      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, timestamp, timestamp,
+    );
+    const insertLink = db.prepare('INSERT INTO log_links (log_id, position, url) VALUES (?, ?, ?)');
+    log.links.forEach((url, index) => insertLink.run(id, index + 1, url));
+    const insertImage = db.prepare('INSERT INTO log_images (log_id, position, url, caption, credit) VALUES (?, ?, ?, ?, ?)');
+    log.images.forEach((image, index) => insertImage.run(id, index + 1, image.url, image.caption, image.credit));
+    writeLogIndexes(db, id, log);
+  })();
+  return id;
+}
+
+function toApiLog(db: Db, row: LogRow): ApiLog {
+  const links = (db.prepare('SELECT url FROM log_links WHERE log_id = ? ORDER BY position').all(row.id) as { url: string }[])
+    .map((link) => link.url).filter(Boolean);
+  const images = (db.prepare('SELECT url, caption, credit FROM log_images WHERE log_id = ? ORDER BY position').all(row.id) as ApiLogImage[])
+    .filter((image) => image.url);
+  return {
+    id: row.id, title: row.title, body: row.body, startDate: row.start_date, endDate: row.end_date,
+    significance: row.significance, eventType: row.event_type, galaxy: row.galaxy.trim(), region: row.region.trim(),
+    system: row.system.trim(), planet: row.planet.trim(), coordinates: row.coordinates.trim(),
+    reportingTraveller: row.reporting_traveller.trim(),
+    mentionedTravellers: splitNames(row.mentioned_travellers), mentionedCivilizations: splitNames(row.mentioned_civilizations),
+    links, images, publishedAt: row.published_at ?? '',
+  };
+}
+
+const LOG_COLUMNS = `id, title, body, start_date, end_date, significance, event_type, galaxy, region, system, planet,
+  coordinates, reporting_traveller, mentioned_travellers, mentioned_civilizations, published_at`;
+
+/** A published log, or null for an unknown or unpublished one. */
+export function getPublishedLog(db: Db, id: string): ApiLog | null {
+  const row = db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE id = ? AND status = 'published'`).get(id) as LogRow | undefined;
+  return row ? toApiLog(db, row) : null;
+}
+
+/** The position after a log in the feed: its start date and ID (API-8). */
+export interface LogFeedPosition { startDate: string; id: string }
+
+/**
+ * Published logs, newest start date first, the ID as the unique tie-breaker, so pages never shift while new logs are
+ * published (API-8). Returns one page and the position after it, or null on the last page.
+ */
+export function listPublishedLogs(db: Db, options: { limit: number; after: LogFeedPosition | null }):
+  { items: ApiLog[]; next: LogFeedPosition | null } {
+  const rows = (options.after
+    ? db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE status = 'published' AND (start_date < ? OR (start_date = ? AND id < ?))
+        ORDER BY start_date DESC, id DESC LIMIT ?`).all(options.after.startDate, options.after.startDate, options.after.id, options.limit + 1)
+    : db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE status = 'published' ORDER BY start_date DESC, id DESC LIMIT ?`)
+      .all(options.limit + 1)) as LogRow[];
+  const page = rows.slice(0, options.limit);
+  const last = page[page.length - 1];
+  return {
+    items: page.map((row) => toApiLog(db, row)),
+    next: rows.length > options.limit && last ? { startDate: last.start_date, id: last.id } : null,
+  };
+}
+
+/** Rows per content table, for the restore report. */
+export function contentCounts(db: Db): Record<string, number> {
+  return { logs: (db.prepare('SELECT count(*) AS n FROM logs').get() as { n: number }).n };
 }
