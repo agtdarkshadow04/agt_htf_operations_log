@@ -95,3 +95,17 @@ for (const width of WIDTHS) {
     expect(await hasHorizontalScroll(page), 'log page').toBe(false);
   });
 }
+
+test('the footer links the published CSV, with every published log in the sheet\'s format (#8)', async ({ page }) => {
+  const seed = loadSeed();
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'Published logs (CSV)' });
+  await expect(link).toHaveAttribute('href', '/api/published-logs.csv');
+  const response = await page.request.get('/api/published-logs.csv');
+  expect(response.headers()['content-type']).toBe('text/csv; charset=utf-8');
+  const rows = (await response.text()).split('\r\n');
+  expect(rows[0]).toBe(`Published reports are displayed here.${','.repeat(29)}`);
+  expect(rows[1].startsWith(' Publish?, Admin Notes, Start Date, Significance , Region,')).toBe(true);
+  expect(rows).toHaveLength(seed.published + 2);
+  expect(rows.slice(2).every((row) => row.startsWith('Y,,'))).toBe(true);
+});

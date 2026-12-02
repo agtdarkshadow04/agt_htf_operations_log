@@ -1,4 +1,7 @@
-/** The public reads of operations logs (#7): the feed and one log, published logs only, public fields only (API-3). */
+/**
+ * The public reads of operations logs: the feed and one log (#7), and the published CSV (#8). Published logs only,
+ * public fields only (API-3).
+ */
 import type { FastifyInstance } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { Type } from '@sinclair/typebox';
@@ -7,9 +10,10 @@ import { isUuidV4 } from '../src/lib/validation';
 import type { AppContext } from './context';
 import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
-import { getPublishedLog, listPublishedLogs } from './repository';
+import { processedLogsCsv } from '../src/lib/processedLogsCsv';
+import { getPublishedLog, listCsvLogs, listPublishedLogs } from './repository';
 import type { LogFeedPosition } from './repository';
-import { ApiLogSchema, LogListQuery, LogPageSchema } from './schemas';
+import { ApiLogSchema, LogListQuery, LogPageSchema, binaryResponse } from './schemas';
 
 /** Feed cursors are opaque to clients (API-8): base64url of the last log's start date and ID. */
 export function encodeLogCursor(position: LogFeedPosition): string {
@@ -59,5 +63,21 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
     const log = isUuidV4(request.params.id) ? getPublishedLog(context.db, request.params.id.toLowerCase()) : null;
     if (!log) throw new HttpError(404, 'not_found', 'Log not found.');
     return log;
+  });
+
+  // The sheet's published CSV, byte for byte (docs/PLAN.md §5), built from the published logs on every request. Its
+  // URL replaces the sheet's in whatever reads it, the AGT History App included. Never cached (SEC-3, the default).
+  app.get('/api/published-logs.csv', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getPublishedLogsCsv', tags: ['public'],
+      summary: 'Returns every published log as CSV, in exactly the format of the HTF sheet\'s published ProcessedLogs CSV.',
+      security: SECURITY.public,
+      response: { 200: binaryResponse('UTF-8 CSV without a byte order mark: a banner row, the header row, then one row per published log in submission order; CRLF between rows, no final line break.', ['text/csv']), ...errorResponses },
+    },
+  }, async (_request, reply) => {
+    reply.header('Content-Type', 'text/csv; charset=utf-8');
+    // A buffer is sent as is; the response schema only documents it.
+    return reply.send(Buffer.from(processedLogsCsv(listCsvLogs(context.db)), 'utf8') as unknown as string);
   });
 }

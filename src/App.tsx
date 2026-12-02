@@ -93,6 +93,7 @@ function App() {
     { href: htfUrl, label: translations.htfWebsite },
     { href: supportUrl, label: translations.support },
     { href: historyAppUrl, label: translations.historyApp },
+    { href: '/api/published-logs.csv', label: translations.publishedCsv },
   ].filter((link): link is { href: string; label: string } => link.href !== null);
   const maintainerName = publicSettings.maintainerName.trim();
 
