@@ -29,3 +29,5 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   layout, with red kept for errors and danger and magenta for the AGT History App panel; the HTF logo in the header
   and as the favicon; the brand reads "Hyades Travellers Foundation" / "Operations Log", and the footer says "A
   subgroup of the Alliance of Galactic Travellers" in every language.
+- **Link to the main HTF website** in the footer, from the new dashboard setting `site.htfUrl` (default
+  `https://www.nms-htf.com`).

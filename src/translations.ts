@@ -24,6 +24,7 @@ const COMMON_TRANSLATIONS = {
 
 const english = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF website',
   agtSubgroup: 'A subgroup of the Alliance of Galactic Travellers',
   'error.invalid_request': 'The request is invalid.',
   'error.validation_failed': 'Some fields need attention.',
@@ -102,6 +103,7 @@ export type Translations = {
 
 const french: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Site de la HTF',
   agtSubgroup: 'Un sous-groupe de l’Alliance of Galactic Travellers',
   'error.invalid_request': 'La requête n’est pas valide.',
   'error.validation_failed': 'Certains champs doivent être corrigés.',
@@ -176,6 +178,7 @@ const french: Translations = {
 
 const german: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF-Website',
   agtSubgroup: 'Eine Untergruppe der Alliance of Galactic Travellers',
   'error.invalid_request': 'Die Anfrage ist ungültig.',
   'error.validation_failed': 'Einige Felder müssen korrigiert werden.',
@@ -250,6 +253,7 @@ const german: Translations = {
 
 const spanish: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Sitio web de la HTF',
   agtSubgroup: 'Un subgrupo de la Alliance of Galactic Travellers',
   'error.invalid_request': 'La solicitud no es válida.',
   'error.validation_failed': 'Algunos campos necesitan corrección.',
@@ -324,6 +328,7 @@ const spanish: Translations = {
 
 const portuguese: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Site da HTF',
   agtSubgroup: 'Um subgrupo da Alliance of Galactic Travellers',
   'error.invalid_request': 'A solicitação é inválida.',
   'error.validation_failed': 'Alguns campos precisam de correção.',
@@ -398,6 +403,7 @@ const portuguese: Translations = {
 
 const italian: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Sito della HTF',
   agtSubgroup: 'Un sottogruppo della Alliance of Galactic Travellers',
   'error.invalid_request': 'La richiesta non è valida.',
   'error.validation_failed': 'Alcuni campi devono essere corretti.',
@@ -472,6 +478,7 @@ const italian: Translations = {
 
 const thai: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'เว็บไซต์ HTF',
   agtSubgroup: 'กลุ่มย่อยของ Alliance of Galactic Travellers',
   'error.invalid_request': 'คำขอไม่ถูกต้อง',
   'error.validation_failed': 'มีบางช่องที่ต้องแก้ไข',
@@ -546,6 +553,7 @@ const thai: Translations = {
 
 const chinese: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF 网站',
   agtSubgroup: 'Alliance of Galactic Travellers 的下属团体',
   'error.invalid_request': '请求无效。',
   'error.validation_failed': '部分字段需要修改。',
@@ -620,6 +628,7 @@ const chinese: Translations = {
 
 const hindi: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF वेबसाइट',
   agtSubgroup: 'Alliance of Galactic Travellers का एक उपसमूह',
   'error.invalid_request': 'अनुरोध अमान्य है।',
   'error.validation_failed': 'कुछ फ़ील्ड को ठीक करना होगा।',
@@ -694,6 +703,7 @@ const hindi: Translations = {
 
 const japanese: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF ウェブサイト',
   agtSubgroup: 'Alliance of Galactic Travellers のサブグループ',
   'error.invalid_request': 'リクエストが無効です。',
   'error.validation_failed': '修正が必要な項目があります。',

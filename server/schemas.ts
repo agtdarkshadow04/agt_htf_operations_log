@@ -60,6 +60,7 @@ export const PublicSettingsSchema = Type.Object({
   historyAppUrl: Type.String({ description: 'The AGT History App (`site.historyAppUrl`).' }),
   maintainerName: Type.String({ description: 'The footer\'s "Maintained by" name; empty hides the credit.' }),
   maintainerUrl: Type.String({ description: 'Link of the maintainer credit.' }),
+  htfUrl: Type.String({ description: 'The main HTF website (`site.htfUrl`).' }),
 });
 
 export const SettingStateSchema = Type.Object({

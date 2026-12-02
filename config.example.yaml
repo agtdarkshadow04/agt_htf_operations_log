@@ -66,6 +66,8 @@
   # The footer's "Maintained by" credit and its link; an empty name hides it.
   # maintainerName: HTF Internal Records Division
   # maintainerUrl: https://www.nms-htf.com/about/divisions/internal-records
+  # The main HTF website, linked from the footer.
+  # htfUrl: https://www.nms-htf.com
 
 # backup:
   # Limits for backup restore uploads.

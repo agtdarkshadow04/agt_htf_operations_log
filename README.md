@@ -269,6 +269,7 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `site.historyAppUrl` | `https://history.nms-agt.com` | The AGT History App, linked from the header, the page and the footer. |
 | `site.maintainerName` | `HTF Internal Records Division` | The footer's "Maintained by" credit. An empty value hides it. |
 | `site.maintainerUrl` | `https://www.nms-htf.com/about/divisions/internal-records` | Link of the maintainer credit. |
+| `site.htfUrl` | `https://www.nms-htf.com` | The main HTF website, linked from the footer. |
 | `backup.maxZipBytes` | `209715200` | Maximum backup ZIP upload (200 MB). |
 | `backup.maxUncompressedBytes` | `1073741824` | Maximum total uncompressed ZIP size (zip-bomb protection). |
 | `backup.maxEntries` | `10000` | Maximum number of ZIP entries. |

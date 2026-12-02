@@ -65,6 +65,7 @@ export function publicSettings(context: AppContext): PublicSettings {
     historyAppUrl: setting(context, 'site.historyAppUrl'),
     maintainerName: setting(context, 'site.maintainerName'),
     maintainerUrl: setting(context, 'site.maintainerUrl'),
+    htfUrl: setting(context, 'site.htfUrl'),
   };
 }
 

@@ -54,6 +54,7 @@ export const ConfigFileSchema = Type.Object({
     historyAppUrl: Type.Optional(HttpUrl),
     maintainerName: Type.Optional(MaintainerName),
     maintainerUrl: Type.Optional(HttpUrl),
+    htfUrl: Type.Optional(HttpUrl),
   }, { additionalProperties: false })),
   backup: Type.Optional(Type.Object({
     maxZipBytes: Type.Optional(Type.Integer({ minimum: 1024, maximum: 2 * 1024 ** 3 })),
@@ -82,6 +83,7 @@ export const EDITABLE_SETTINGS = {
   'site.supportUrl': { schema: HttpUrl, default: 'https://www.nms-agt.com/support', description: 'Bug report / support link in the footer.' },
   'site.historyAppUrl': { schema: HttpUrl, default: 'https://history.nms-agt.com', description: 'The AGT History App, linked from the header, the feed and every log.' },
   'site.maintainerName': { schema: MaintainerName, default: 'HTF Internal Records Division', description: 'Who maintains the archive, shown in the footer as "Maintained by …"; empty hides it.' },
+  'site.htfUrl': { schema: HttpUrl, default: 'https://www.nms-htf.com', description: 'The main HTF website, linked from the footer.' },
   'site.maintainerUrl': { schema: HttpUrl, default: 'https://www.nms-htf.com/about/divisions/internal-records', description: "Link of the footer's maintainer credit." },
   'backup.maxZipBytes': { schema: Type.Integer({ minimum: 1024, maximum: 2 * 1024 ** 3 }), default: 200 * 1024 ** 2, description: 'Maximum size of a backup ZIP upload in bytes.' },
   'backup.maxUncompressedBytes': { schema: Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 }), default: 1024 ** 3, description: 'Maximum total uncompressed size of a backup ZIP in bytes.' },

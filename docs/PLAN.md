@@ -240,6 +240,7 @@ returned by `GET /api/settings/public` for the UI:
 | `site.historyAppUrl` | `https://history.nms-agt.com` | An absolute `http:` or `https:` URL, like `site.supportUrl` |
 | `site.maintainerName` | `HTF Internal Records Division` | 0–100 characters; empty hides the footer credit |
 | `site.maintainerUrl` | `https://www.nms-htf.com/about/divisions/internal-records` | An absolute `http:` or `https:` URL |
+| `site.htfUrl` | `https://www.nms-htf.com` | An absolute `http:` or `https:` URL; the footer's link to the main HTF website |
 
 ## 8. Deviations to record in `AGENTS.md`
 

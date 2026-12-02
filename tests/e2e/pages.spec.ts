@@ -22,6 +22,7 @@ test.describe('public page', () => {
     await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open the AGT History App' }).first()).toHaveAttribute('href', 'https://history.nms-agt.com/');
     await expect(page.getByRole('link', { name: 'Contact AGT Support' })).toHaveAttribute('href', 'https://www.nms-agt.com/support');
+    await expect(page.getByRole('link', { name: 'HTF website' })).toHaveAttribute('href', 'https://www.nms-htf.com/');
     const maintainer = page.getByRole('link', { name: 'Maintained by HTF Internal Records Division' });
     await expect(maintainer).toHaveAttribute('href', 'https://www.nms-htf.com/about/divisions/internal-records');
     await expect(maintainer).toHaveAttribute('rel', 'noopener noreferrer');
@@ -91,16 +92,17 @@ test.describe('admin dashboard', () => {
       }
     });
 
-    test('the History App link and the maintainer credit follow the dashboard settings', async ({ page }) => {
+    test('the History App link, the HTF website link and the maintainer credit follow the dashboard settings', async ({ page }) => {
       const headers = { 'x-agt-request': '1' };
       const set = (values: Record<string, unknown>) => page.request.put('/api/admin/settings', { headers, data: { values } });
-      expect((await set({ 'site.historyAppUrl': 'https://history.example.org/', 'site.maintainerName': '' })).status()).toBe(200);
+      expect((await set({ 'site.historyAppUrl': 'https://history.example.org/', 'site.maintainerName': '', 'site.htfUrl': 'https://htf.example.org/' })).status()).toBe(200);
       try {
         await page.goto('/');
         await expect(page.getByRole('link', { name: 'Open the AGT History App' }).first()).toHaveAttribute('href', 'https://history.example.org/');
         await expect(page.getByText(/Maintained by/)).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'HTF website' })).toHaveAttribute('href', 'https://htf.example.org/');
       } finally {
-        expect((await set({ 'site.historyAppUrl': null, 'site.maintainerName': null })).status()).toBe(200);
+        expect((await set({ 'site.historyAppUrl': null, 'site.maintainerName': null, 'site.htfUrl': null })).status()).toBe(200);
       }
     });
   });
