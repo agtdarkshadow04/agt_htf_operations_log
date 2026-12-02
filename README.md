@@ -433,7 +433,7 @@ and filter parameters as the address: `q`, `eventType`, `significance`, `galaxy`
 `civilization`, `from`, `to`, and the number of matching logs in `total`), `GET /api/logs/facets` (the regions, systems,
 travellers and civilizations the published logs name), `GET /api/travellers/{name}` and `GET /api/civilizations/{name}`
 (a name's record, `404` when no published log names them), `GET /api/logs/timeline` (every published log by year, for
-the timeline) and `GET /api/logs/{id}`; all return public fields only.
+the timeline), `GET /api/logs/stats` (the statistics) and `GET /api/logs/{id}`; all return public fields only.
 
 ### Writing and review
 
@@ -504,6 +504,14 @@ after it was uploaded at the earliest. Uploads are in every backup and come back
 first, each year with its AGT stardate year (the year plus 1716) and each log with its date, stardate, significance and
 event type, linked to its page. The years at the top jump to each year. It is a quick overview; the page points to the
 AGT History App for the full interactive timeline.
+
+### Statistics
+
+**Statistics** on the home page opens `/?page=stats`: how many logs have been published in all, and tables of the
+published logs per year, significance, event type, region and reporting traveller (the 25 most frequent regions and
+travellers, with a note when there are more). Each count has a bar beside it for a quick comparison; the numbers are
+the data. Every row with logs opens them: the feed filtered by that year, significance, event type or region, or the
+traveller's page. Useful for HTF Directorate reports.
 
 ### The Atom feed
 

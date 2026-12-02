@@ -1375,3 +1375,79 @@ a {
 .log-portal-glyphs {
   font-size: min(1rem, 3.6vw);
 }
+
+/* Statistics (#18): tables first; a single-series bar beside each count only helps compare rows. */
+.intro-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.stats-total {
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.5rem;
+}
+
+.stats-section h2 {
+  margin: 0 0 0.5rem;
+  color: #fff;
+  font-size: clamp(1.05rem, 2.5vw, 1.35rem);
+}
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.stats-table th,
+.stats-table td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.stats-table thead th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.stats-table tbody th {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.stats-table td {
+  width: 45%;
+  white-space: nowrap;
+}
+
+.stats-count {
+  display: inline-block;
+  min-width: 2.5ch;
+  margin-right: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-bar {
+  display: inline-block;
+  width: calc(100% - 3.5ch);
+  height: 0.5rem;
+  vertical-align: middle;
+}
+
+.stats-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--agt-orange);
+}

@@ -496,6 +496,34 @@ export function listTimeline(db: Db, limit: number): TimelineEntry[] {
     FROM logs WHERE status = 'published' ORDER BY start_date DESC, id DESC LIMIT ?`).all(limit) as TimelineEntry[];
 }
 
+/** A row of a statistics table (#18): a value and how many published logs have it. */
+export interface StatRow { key: string; count: number }
+
+/** Published logs counted by year, event type, significance, region and reporting traveller (#18). */
+export function publishedLogStats(db: Db, top: number): {
+  total: number; years: StatRow[]; eventTypes: StatRow[]; significances: StatRow[];
+  regions: { rows: StatRow[]; distinct: number }; travellers: { rows: StatRow[]; distinct: number };
+} {
+  const rows = (sql: string, ...params: (string | number)[]) => db.prepare(sql).all(...params) as StatRow[];
+  const total = (db.prepare("SELECT count(*) AS n FROM logs WHERE status = 'published'").get() as { n: number }).n;
+  const years = rows(`SELECT substr(start_date, 1, 4) AS key, count(*) AS count FROM logs WHERE status = 'published'
+    GROUP BY key ORDER BY key DESC`);
+  const counted = (column: 'event_type' | 'significance') => rows(`SELECT ${column} AS key, count(*) AS count FROM logs
+    WHERE status = 'published' GROUP BY key`);
+  // Regions as the filter matches them, ignoring case: one spelling of each, the most frequent first.
+  const regionSql = `FROM logs WHERE status = 'published' AND trim(region) <> '' GROUP BY lower(trim(region))`;
+  const regions = rows(`SELECT min(trim(region)) AS key, count(*) AS count ${regionSql} ORDER BY count DESC, key COLLATE NOCASE LIMIT ?`, top);
+  const regionCount = (db.prepare(`SELECT count(*) AS n FROM (SELECT 1 ${regionSql})`).get() as { n: number }).n;
+  const travellerSql = `FROM log_names JOIN logs ON logs.id = log_names.log_id
+    WHERE logs.status = 'published' AND log_names.kind = 'reporting_traveller' GROUP BY log_names.normalized_name`;
+  const travellers = rows(`SELECT min(log_names.name) AS key, count(*) AS count ${travellerSql} ORDER BY count DESC, key COLLATE NOCASE LIMIT ?`, top);
+  const travellerCount = (db.prepare(`SELECT count(*) AS n FROM (SELECT 1 ${travellerSql})`).get() as { n: number }).n;
+  return {
+    total, years, eventTypes: counted('event_type'), significances: counted('significance'),
+    regions: { rows: regions, distinct: regionCount }, travellers: { rows: travellers, distinct: travellerCount },
+  };
+}
+
 /** The position after a log in the feed: its start date and ID (API-8). */
 export interface LogFeedPosition { startDate: string; id: string }
 

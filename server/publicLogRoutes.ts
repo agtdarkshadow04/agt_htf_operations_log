@@ -5,20 +5,23 @@
 import type { FastifyInstance } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { Type } from '@sinclair/typebox';
-import { STARDATE_OFFSET, isIsoDate } from '../src/lib/logFields';
+import { EVENT_TYPES, SIGNIFICANCES, STARDATE_OFFSET, isIsoDate } from '../src/lib/logFields';
 import { isUuidV4 } from '../src/lib/validation';
 import type { AppContext } from './context';
 import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
 import { processedLogsCsv } from '../src/lib/processedLogsCsv';
 import { parseUploadUrl } from '../src/lib/uploads';
-import { getPublishedLog, listCsvLogs, listPublishedLogs, listRecentlyPublishedLogs, listTimeline, nameRecord, publishedLogFacets } from './repository';
+import { getPublishedLog, listCsvLogs, listPublishedLogs, listRecentlyPublishedLogs, listTimeline, nameRecord, publishedLogFacets, publishedLogStats } from './repository';
 import type { TimelineEntry } from './repository';
 import { ATOM_ENTRIES, atomFeed } from './atomFeed';
 import { setting } from './context';
 import { SEARCH_LIMITS, validateLogFilters } from '../src/lib/logSearch';
 import type { LogFeedPosition } from './repository';
-import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, NameRecordSchema, TimelineSchema, binaryResponse } from './schemas';
+import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, LogStatsSchema, NameRecordSchema, TimelineSchema, binaryResponse } from './schemas';
+
+/** The statistics list the most frequent regions and travellers, this many each (#18). */
+const STATS_TOP = 25;
 
 /** The timeline lists every published log; this only bounds a response no archive comes near. */
 const TIMELINE_LIMIT = 20_000;
@@ -99,6 +102,27 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
       years.at(-1)!.logs.push(entry);
     }
     return { years };
+  });
+
+  // Statistics (#18): published logs counted by year, event type, significance, region and reporting traveller.
+  app.get('/api/logs/stats', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getLogStats', tags: ['public'],
+      summary: 'Counts published logs by year, event type, significance, region and reporting traveller.',
+      security: SECURITY.public,
+      response: { 200: LogStatsSchema, ...errorResponses },
+    },
+  }, async () => {
+    const stats = publishedLogStats(context.db, STATS_TOP);
+    // Every listed value, in its list's order, so a type without logs shows 0 (stored values outside the lists last).
+    const complete = (order: readonly string[], counted: { key: string; count: number }[]) => [
+      ...order.map((key) => ({ key, count: counted.find((row) => row.key === key)?.count ?? 0 })),
+      ...counted.filter((row) => !order.includes(row.key)),
+    ];
+    return {
+      ...stats, eventTypes: complete(EVENT_TYPES, stats.eventTypes), significances: complete(SIGNIFICANCES, stats.significances),
+    };
   });
 
   app.get('/api/logs/facets', {
