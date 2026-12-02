@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ApiLog, ApiLogImage } from '../src/lib/api';
 import { normalizeName, splitNames } from '../src/lib/logFields';
+import type { CsvLog } from '../src/lib/processedLogsCsv';
 import type { Db } from './db';
 import { assertDataWrite } from './dataWrite';
 
@@ -240,4 +241,33 @@ export function listPublishedLogs(db: Db, options: { limit: number; after: LogFe
 /** Rows per content table, for the restore report. */
 export function contentCounts(db: Db): Record<string, number> {
   return { logs: (db.prepare('SELECT count(*) AS n FROM logs').get() as { n: number }).n };
+}
+
+interface CsvLogRow extends Omit<LogRow, 'published_at'> { sort_key: number | null }
+
+/**
+ * Every published log as the published CSV needs it (#8, docs/PLAN.md §5): stored values, verbatim; five link and three
+ * image slots by position. In CSV order: by `sort_key` (the sheet's submission order), then logs without one by
+ * publication, the ID as the tie-breaker.
+ */
+export function listCsvLogs(db: Db): CsvLog[] {
+  const rows = db.prepare(`SELECT id, title, body, start_date, end_date, significance, event_type, galaxy, region, system,
+    planet, coordinates, reporting_traveller, mentioned_travellers, mentioned_civilizations, sort_key
+    FROM logs WHERE status = 'published' ORDER BY sort_key IS NULL, sort_key, published_at, id`).all() as CsvLogRow[];
+  const linksOf = db.prepare('SELECT position, url FROM log_links WHERE log_id = ?');
+  const imagesOf = db.prepare('SELECT position, url, caption, credit FROM log_images WHERE log_id = ?');
+  return rows.map((row) => {
+    const links = ['', '', '', '', ''];
+    for (const link of linksOf.all(row.id) as { position: number; url: string }[]) links[link.position - 1] = link.url;
+    const images = [1, 2, 3].map(() => ({ url: '', caption: '', credit: '' }));
+    for (const image of imagesOf.all(row.id) as (ApiLogImage & { position: number })[]) {
+      images[image.position - 1] = { url: image.url, caption: image.caption, credit: image.credit };
+    }
+    return {
+      startDate: row.start_date, endDate: row.end_date, significance: row.significance, region: row.region,
+      system: row.system, planet: row.planet, body: row.body, mentionedTravellers: row.mentioned_travellers,
+      title: row.title, galaxy: row.galaxy, eventType: row.event_type, reportingTraveller: row.reporting_traveller,
+      coordinates: row.coordinates, mentionedCivilizations: row.mentioned_civilizations, links, images,
+    };
+  });
 }

@@ -11,6 +11,8 @@ import { LogStore } from '../logs';
 import { insertLog } from '../repository';
 import type { StoredLog } from '../repository';
 import { writeZip } from '../zip';
+import { parseCsv } from '../../src/lib/csv';
+import { fromSheetDate } from '../../src/lib/processedLogsCsv';
 
 export const SETUP_PASSWORD = 'temporary-setup-password';
 export const ADMIN = { username: 'admin', password: 'correct horse battery staple' };
@@ -129,4 +131,30 @@ export function sampleLog(overrides: Partial<StoredLog> = {}): StoredLog {
 /** Stores a log directly, as the data's owner would (seeding outside a request, BAK-8). */
 export function seedLog(server: TestServer, overrides: Partial<StoredLog> = {}): string {
   return asOperationOwner(() => insertLog(server.context.db, sampleLog(overrides)));
+}
+
+/** The sheet's published CSV (docs/PLAN.md §5), the golden file the app's CSV must reproduce byte for byte. */
+export const GOLDEN_CSV = readFileSync('tests/fixtures/sheet/ProcessedLogs.csv');
+
+/**
+ * The 16 logs of the golden file as stored logs, read by column position, numbered in file order. Values stay verbatim,
+ * leading spaces included, as an import keeps them.
+ */
+export function goldenLogs(): StoredLog[] {
+  return parseCsv(GOLDEN_CSV.toString('utf8')).slice(2).map((cells, index) => {
+    const date = (value: string) => (value === '' ? '' : fromSheetDate(value) ?? '');
+    return sampleLog({
+      startDate: date(cells[2]), significance: cells[3], region: cells[4], system: cells[5], planet: cells[6],
+      body: cells[7], mentionedTravellers: cells[8], endDate: date(cells[9]), title: cells[10], galaxy: cells[11],
+      eventType: cells[12], reportingTraveller: cells[13], coordinates: cells[14],
+      links: [cells[17], cells[18], cells[19], cells[20], cells[21]],
+      images: [
+        { url: cells[15], caption: cells[22], credit: cells[24] },
+        { url: cells[16], caption: cells[23], credit: cells[25] },
+        { url: cells[27], caption: cells[28], credit: cells[29] },
+      ],
+      mentionedCivilizations: cells[26],
+      sortKey: index + 1,
+    });
+  });
 }

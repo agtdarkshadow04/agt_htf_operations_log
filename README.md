@@ -12,8 +12,8 @@ It runs completely locally, with **Docker Compose** or as a **systemd service** 
 with a SQLite database serves the public pages and an admin dashboard.
 
 > **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (settings, logs, backup &
-> restore), the public feed and log pages with their links to the History App, and deployment. Members, writing and
-> review, the published CSV and the sheet import arrive step by step; see the
+> restore), the public feed and log pages with their links to the History App, the published CSV, and deployment.
+> Members, writing and review and the sheet import arrive step by step; see the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -318,6 +318,19 @@ The significance and event type are stored and published in English and shown tr
 
 The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`) and
 `GET /api/logs/{id}`; both return public fields only.
+
+### The published CSV
+
+`/api/published-logs.csv` (linked in the footer as **Published logs (CSV)**) is every published log in exactly the
+format of the HTF Google Sheet's published ProcessedLogs CSV, byte for byte: the "Published reports are displayed
+here." row, the sheet's header row, then one row per log in the order the logs were first submitted, with dates as
+`01-Jun-2026`. Anything that reads the sheet's CSV, such as the AGT History App, only needs its URL changed to
+`https://<your host>/api/published-logs.csv`. It is built from the published logs on every request, so a log appears
+in it as soon as it is published and leaves it when it is unpublished.
+
+Values are published exactly as stored, as the sheet published them; review notes never appear in it (the
+**Admin Notes** column stays empty). Unlike the sheet's CSV, scripts on other websites cannot read it from a browser
+(the app sends no CORS headers); servers and the History App's own server-side reads are not affected.
 
 ## Backup & restore
 

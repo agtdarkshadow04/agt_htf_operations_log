@@ -6,8 +6,8 @@ UI (`index.html` → `src/`) and an admin dashboard (`admin.html` → `src/admin
 Sheet: members will write logs, Archivists review and publish them, and the app publishes them as a CSV in exactly the
 sheet's ProcessedLogs format so the AGT History App keeps reading them. The full plan, with every decision taken with
 the maintainer, is [`docs/PLAN.md`](docs/PLAN.md); the work is tracked in #2, one sub-issue per step. This branch of
-work has the skeleton (#4), the HTF theme (#5) and the log data model with the public feed (#7); no members,
-writing, review or CSV yet.
+work has the skeleton (#4), the HTF theme (#5), the log data model with the public feed (#7) and the published CSV
+(#8); no members, writing or review yet.
 
 **Database: SQLite** (`better-sqlite3`, DATA-2): a few HTF writers, one process, no need for PostgreSQL features.
 The server opens `storage.dataDir/storage.databaseFile` (default `data/agt-htf-operations-log.sqlite`) and applies
@@ -73,16 +73,16 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
 | `server/session.ts`, `server/passwords.ts` | Cookie sessions and the recovery session (BAK-11); scrypt hashes and the stored-hash check (AUTH-2) |
 | `server/schemas.ts`, `server/openapi.ts` | TypeBox schemas of every route and `@fastify/swagger` (`/api/openapi.json`, API-10..API-13) |
 | `server/db.ts`, `server/migrations/*.sql` | Numbered plain-SQL migrations (`MIGRATIONS`, `EXPECTED_TABLES`), version in `PRAGMA user_version` |
-| `server/repository.ts` | All SQL of the main database (SRV-4): settings, the Admin, sessions, `app_secrets`, and the logs (`insertLog()` with its links, images, names and search entry; `getPublishedLog()`, `listPublishedLogs()` with API-8 positions) |
-| `server/publicLogRoutes.ts` | `GET /api/logs` (the feed, paged with opaque cursors) and `GET /api/logs/{id}`, published logs and public fields only (API-3) |
+| `server/repository.ts` | All SQL of the main database (SRV-4): settings, the Admin, sessions, `app_secrets`, and the logs (`insertLog()` with its links, images, names and search entry; `getPublishedLog()`, `listPublishedLogs()` with API-8 positions; `listCsvLogs()`, the CSV's rows in `sort_key` order) |
+| `server/publicLogRoutes.ts` | `GET /api/logs` (the feed, paged with opaque cursors) and `GET /api/logs/{id}`, published logs and public fields only (API-3); `GET /api/published-logs.csv` (#8) |
 | `server/dataWrite.ts` | The operation lock (`idle`/`backup`/`restore`/`restore_failed`), `withDataWrite()`, `assertDataWrite()`, `503 maintenance`, the job runner (BAK-8) |
 | `server/backup.ts`, `server/zip.ts` | Backup and restore (§12): the archive, its checks, the pre-restore backup, swap, rollback and `restore-failed.json`; the only ZIP reader and writer (SEC-10) |
 | `server/logs.ts`, `server/audit.ts`, `server/migrations/logs/*.sql` | The log store (§13): server log and audit log, pino logger, retention, exports, the IP hash; the one `onResponse` audit hook |
-| `server/test/` | `node:test` + Fastify `inject()`; `helpers.ts` has `createTestServer()`, `setupAdmin()`, `multipart()`, `makeZip()`, `sampleLog()` and `seedLog()` |
+| `server/test/` | `node:test` + Fastify `inject()`; `helpers.ts` has `createTestServer()`, `setupAdmin()`, `multipart()`, `makeZip()`, `sampleLog()`, `seedLog()`, and `GOLDEN_CSV` with `goldenLogs()` (the golden file's 16 logs as stored logs); `publishedCsv.test.ts` compares the endpoint with the golden file byte for byte |
 | `src/App.tsx` | The public page: UI-7 chrome, the History App links, the footer, the settings dialog, and the view: the feed, or the log of `?log=<id>` (FE-4, no router) |
 | `src/components/LogFeed.tsx`, `LogCard.tsx`, `LogPage.tsx`, `ExternalImage.tsx` | The feed with **Show more logs**, a log's card, its page, and external images (lazy, no referrer, a fallback, SEC-14) |
 | `src/translations.ts`, `src/admin/i18n.ts` | Public and admin strings for all 10 locales (I18N-1..I18N-3); brand names in `COMMON_TRANSLATIONS` |
-| `src/lib/` | Code shared with the server where it needs it: `logFields.ts` (significance levels, event types, the 256 galaxies, the AGT stardate, coordinates, names), `logView.ts` (log dates, excerpts, places, the `?log=` link), `api.ts` (API types), `client.ts` (`apiRequest()`, FE-2), `errors.ts` (error and field codes, `errorText()`), `validation.ts` (shared validators), `settings.ts` (the `agt_htf_operations_log_settings` `localStorage` object), `maintenance.ts` (FE-5), `logs.ts` |
+| `src/lib/` | Code shared with the server where it needs it: `logFields.ts` (significance levels, event types, the 256 galaxies, the AGT stardate, coordinates, names), `logView.ts` (log dates, excerpts, places, the `?log=` link), `csv.ts` (the RFC 4180 reader and writer: CRLF rows, minimal quoting), `processedLogsCsv.ts` (the published CSV: banner, header, `DD-MMM-YYYY` dates, row mapping; its test rewrites the golden file byte for byte), `api.ts` (API types), `client.ts` (`apiRequest()`, FE-2), `errors.ts` (error and field codes, `errorText()`), `validation.ts` (shared validators), `settings.ts` (the `agt_htf_operations_log_settings` `localStorage` object), `maintenance.ts` (FE-5), `logs.ts` |
 | `src/components/` | `SettingsModal.tsx`, `MaintenanceNotice.tsx`, `Icons.tsx` (FE-7), `useDialog.ts` (A11Y-2) |
 | `src/admin/` | Admin dashboard: `AdminApp.tsx` (setup, sign-in, tabs: Settings, Server log, Audit log, Backup & restore, Account), the panels, `admin.css` |
 | `src/agt-base.css`, `src/htf-theme.css`, `src/styles.css` | The AGT base stylesheet, copied unmodified (UI-16); the HTF theme imported right after it (the deviation below); the app's own rules |
@@ -141,6 +141,9 @@ Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-
   repository, which keeps `log_names` and `logs_fts` in step.
 - **The published CSV (#8):** it must reproduce `tests/fixtures/sheet/ProcessedLogs.csv` byte for byte; `docs/PLAN.md`
   §5 lists every rule (CRLF rows, LF in cells, minimal quoting, no BOM, no final line break, space-prefixed headers).
+  Values go out verbatim, never neutralized against formulas (validation refuses a leading `=` instead), and the
+  `Admin Notes` column stays empty. A change to `processedLogsCsv.ts` or `listCsvLogs()` keeps both golden tests
+  passing.
 - **Tests:** server tests in `server/test/*.test.ts`, client tests next to their file in `src/lib/`, both `node:test`
   with `node:assert/strict`, read repository files by paths relative to the repository root. UI behaviour is tested in
   the browser (`tests/e2e/`, one worker, axe WCAG 2.2 AA, every UI-12 width). A UI change runs `npm run test:e2e`.

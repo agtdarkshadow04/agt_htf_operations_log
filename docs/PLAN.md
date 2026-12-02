@@ -156,7 +156,8 @@ Google's published CSV can be read by scripts on any website (it allows cross-or
 cannot, because the spec forbids CORS (SEC-6). That only matters to a consumer that fetches the CSV from a browser
 page, and would then be a deviation to decide.
 
-Also offered: `GET /api/published-logs` (JSON, paginated, API-8), documented in OpenAPI.
+Also offered: the same logs as JSON, paginated (API-8) and documented in OpenAPI, which is `GET /api/logs` (#7), so
+no second JSON route was added (#8). Uploaded image URLs arrive with uploads (#10).
 
 ## 6. Features
 

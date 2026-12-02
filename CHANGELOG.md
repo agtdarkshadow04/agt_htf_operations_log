@@ -42,3 +42,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   - The restore preview counts the backup's operations logs.
 - **Link to the main HTF website** in the footer, from the new dashboard setting `site.htfUrl` (default
   `https://www.nms-htf.com`).
+- **The published CSV** ([#8](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/8)):
+  `GET /api/published-logs.csv` returns every published log in exactly the format of the HTF Google Sheet's published
+  ProcessedLogs CSV, byte for byte, so whatever reads the sheet's CSV, the AGT History App included, only needs the
+  new URL. The public page links it in the footer as **Published logs (CSV)**.
