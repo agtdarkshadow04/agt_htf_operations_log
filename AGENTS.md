@@ -54,7 +54,11 @@ npx playwright test tests/e2e/pages.spec.ts -g "name"   # one browser test file,
 `npm run test:e2e` starts `node dist-server/index.mjs` itself on a fresh data directory with a test `config.yaml`
 (`playwright.config.ts`); it needs Chromium (`npx playwright install --with-deps chromium`, or
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` pointing at an installed one). CI (`.github/workflows/ci.yml`) runs `npm ci`, the
-install-script check (STACK-7) and `npm run check`, then `npm run test:e2e`, on pull requests and pushes to `main`.
+install-script check (STACK-7) and `npm run check`, then `npm run test:e2e`, builds the image and starts the Compose
+stack until it is healthy, and runs the README's *Local installation (Ubuntu/Debian)* commands, taken from its four
+indented `bash` blocks, on a systemd runner (both TEST-8), on pull requests and pushes to `main`. A README change to
+those blocks must keep the `local-install` job's substitutions applying. The release PR links the run on the release
+commit for TEST-6 and TEST-8.
 Releases use `.github/PULL_REQUEST_TEMPLATE/release.md` (VER-12, TEST-6 to TEST-9).
 
 ## Where things live
