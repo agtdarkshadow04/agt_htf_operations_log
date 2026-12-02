@@ -164,3 +164,29 @@ test('a Traveller writes and submits a log; an Archivist requests changes, then 
     await adminContext.close();
   }
 });
+
+test('the write form notes a log that looks like a duplicate of a published one (#19)', async ({ browser }) => {
+  const adminContext = await browser.newContext({ storageState: ADMIN_STATE });
+  const headers = { 'x-agt-request': '1' };
+  const created = await adminContext.request.post('/api/admin/members', {
+    headers, data: { username: 'e2e.duplicate', displayName: 'E2E Duplicate', role: 'Traveller', password: PASSWORD },
+  });
+  expect(created.status()).toBe(201);
+  const memberId = (await created.json()).member.id as string;
+  try {
+    const writer = await memberPage(browser, 'e2e.duplicate');
+    const page = writer.page;
+    await page.getByRole('link', { name: 'Write a log' }).click();
+    // The seed's published "HTF/ITF Embassy Exchange", typed differently.
+    await page.getByLabel('Title', { exact: true }).fill('htf/itf embassy exchange');
+    await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible();
+    await expect(page.locator('.write-notices')).toContainText('Title is the same as another log’s, “HTF/ITF Embassy Exchange”. Check it is not a duplicate.');
+    const id = new URL(page.url()).searchParams.get('id');
+    const draft = await writer.context.request.get(`/api/member/logs/${id}`);
+    await writer.context.request.delete(`/api/member/logs/${id}?version=${(await draft.json()).version}`, { headers });
+    await writer.context.close();
+  } finally {
+    await adminContext.request.delete(`/api/admin/members/${memberId}`, { headers });
+    await adminContext.close();
+  }
+});

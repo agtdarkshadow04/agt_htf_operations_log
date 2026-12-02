@@ -283,3 +283,56 @@ describe('submission and review (#9)', () => {
     assert.equal((await test.app.inject({ method: 'GET', url: '/api/member/logs', headers: { cookie: admin } })).statusCode, 401, 'the Admin cookie is no member session');
   });
 });
+
+describe('duplicate-log notices (#19)', () => {
+  type Notice = { field: string; code: string; params?: { title?: string } };
+  const duplicates = (notices: Notice[]) => notices.filter((notice) => notice.code.startsWith('duplicate_')).map((notice) => [notice.field, notice.code, notice.params?.title]);
+
+  it('notes another log with the same title, or the same start date and system, without stopping the save', async () => {
+    const { call, create, act, ok } = await world();
+    const published = await create('tess', complete({ title: 'HTF Alba Research Academy', system: 'AGT Momusthandi HTF' }));
+    await ok(await act('arch', await ok(await act('tess', published, 'submit')), 'publish'));
+
+    const sameTitle = await call('ola', 'POST', '/api/member/logs', complete({ title: '  htf alba research ACADEMY ', startDate: '2025-01-01' }));
+    assert.equal(sameTitle.statusCode, 201, 'a notice never blocks the save');
+    assert.deepEqual(duplicates(sameTitle.json().notices), [['title', 'duplicate_title', 'HTF Alba Research Academy']]);
+    assert.match(sameTitle.json().notices.find((notice: Notice) => notice.code === 'duplicate_title').message, /same as another log’s, “HTF Alba Research Academy”/);
+
+    const sameDateAndSystem = await call('ola', 'POST', '/api/member/logs', complete({ title: 'Academy opening day', system: ' agt momusthandi htf ' }));
+    assert.deepEqual(duplicates(sameDateAndSystem.json().notices), [['startDate', 'duplicate_date_system', 'HTF Alba Research Academy']]);
+
+    // A different date, or no system, is no match; a log never matches itself, nor its own revision.
+    const other = await call('ola', 'POST', '/api/member/logs', complete({ title: 'Another event', startDate: '2026-06-21', system: 'AGT Momusthandi HTF' }));
+    assert.deepEqual(duplicates(other.json().notices), []);
+    const noSystem = await call('ola', 'POST', '/api/member/logs', complete({ title: 'Another event 2', system: '' }));
+    assert.deepEqual(duplicates(noSystem.json().notices), []);
+    const current = (await call('tess', 'GET', `/api/member/logs/${published.id}`)).json() as Log;
+    const revised = await call('tess', 'PUT', `/api/member/logs/${published.id}/revision`, {
+      version: current.version, ...complete({ title: 'HTF Alba Research Academy', system: 'AGT Momusthandi HTF', body: 'Revised text.' }),
+    });
+    assert.equal(revised.statusCode, 200, revised.body);
+    assert.deepEqual(duplicates(revised.json().notices), []);
+  });
+
+  it('compares only with logs the writer may see, so a notice never reveals someone else\'s draft or review', async () => {
+    const { call, create, act, ok } = await world();
+    const hidden = await create('ola', complete({ title: 'Secret Expedition Plan', system: 'Hidden System' }));
+
+    // Another member's draft: nobody else is told about it, Archivists included.
+    for (const who of ['tess', 'arch'] as const) {
+      const response = await call(who, 'POST', '/api/member/logs', complete({ title: 'secret expedition plan', system: 'Hidden System' }));
+      assert.deepEqual(duplicates(response.json().notices), [], who);
+      // The probe is a draft of its own, which would rightly match its author's later saves: remove it.
+      const probe = response.json().log as Log;
+      assert.equal((await call(who, 'DELETE', `/api/member/logs/${probe.id}?version=${probe.version}`)).statusCode, 204);
+    }
+    // In review: Archivists see it, other Travellers still do not; its author always does.
+    await ok(await act('ola', hidden, 'submit'));
+    const forArchivist = await call('arch', 'POST', '/api/member/logs', complete({ title: 'Secret Expedition Plan' }));
+    assert.deepEqual(duplicates(forArchivist.json().notices), [['title', 'duplicate_title', 'Secret Expedition Plan']]);
+    const forTraveller = await call('tess', 'POST', '/api/member/logs', complete({ title: 'Secret Expedition Plan' }));
+    assert.deepEqual(duplicates(forTraveller.json().notices), []);
+    const forAuthor = await call('ola', 'POST', '/api/member/logs', complete({ title: 'Secret Expedition Plan' }));
+    assert.deepEqual(duplicates(forAuthor.json().notices), [['title', 'duplicate_title', 'Secret Expedition Plan']]);
+  });
+});

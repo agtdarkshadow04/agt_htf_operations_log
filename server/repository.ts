@@ -524,6 +524,25 @@ export function publishedLogStats(db: Db, top: number): {
   };
 }
 
+/**
+ * Another log that looks like the same event (#19): the same title, or the same start date and system, both ignoring
+ * case and surrounding spaces. Only logs the viewer may see are compared, so a notice never reveals another member's
+ * draft or a log in review to a Traveller: published logs, the viewer's own, and for reviewers every log but drafts.
+ */
+export function similarLogs(db: Db, log: { id: string | null; title: string; startDate: string; system: string },
+  viewer: { memberId: string | null; reviewer: boolean }): { sameTitle: { id: string; title: string } | null; sameDateAndSystem: { id: string; title: string } | null } {
+  const visible = `(status = 'published' OR (author_id IS NOT NULL AND author_id = ?) OR (? = 1 AND status <> 'draft'))`;
+  const params = [viewer.memberId, viewer.reviewer ? 1 : 0, log.id ?? ''];
+  const first = (where: string, ...values: string[]) => (db.prepare(`SELECT id, title FROM logs WHERE ${visible} AND id <> ? AND ${where}
+    ORDER BY CASE status WHEN 'published' THEN 0 ELSE 1 END, start_date DESC, id LIMIT 1`).get(...params, ...values) as { id: string; title: string } | undefined) ?? null;
+  const title = log.title.trim();
+  const system = log.system.trim();
+  return {
+    sameTitle: title ? first('lower(trim(title)) = lower(?)', title) : null,
+    sameDateAndSystem: log.startDate && system ? first('start_date = ? AND lower(trim(system)) = lower(?)', log.startDate, system) : null,
+  };
+}
+
 /** The position after a log in the feed: its start date and ID (API-8). */
 export interface LogFeedPosition { startDate: string; id: string }
 

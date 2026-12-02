@@ -35,6 +35,8 @@ export const FIELD_CODES = [
   'unchanged',
   // Image uploads (#10): an image pointing at an upload that is missing or not the author's.
   'invalid_upload',
+  // Duplicate-log notices (#19): never errors, only notices.
+  'duplicate_title', 'duplicate_date_system',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number] | (typeof ADMIN_ERROR_CODES)[number];
