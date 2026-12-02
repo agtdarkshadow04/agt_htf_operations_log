@@ -101,7 +101,9 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 
 Step 4 (#7) creates `logs`, `log_links`, `log_images`, `log_names` and `logs_fts`. The columns and tables that need
 members or uploads arrive with them: `logs.author_id` (#6/#9), `log_events` and `log_revisions` (#9), and
-`log_images.upload_id` with `uploads` (#10).
+`log_images.upload_id` with `uploads` (#10). The sheet import (#11) adds `logs.import_key` (the row's start date,
+title and reporting traveller, unique, so a second import adds nothing) and `logs.admin_note` (the sheet's private
+Admin Notes); #9 moves those notes into `log_events`.
 
 Controlled values live once in `src/lib/` and are shared by the form, the server and the import:
 
@@ -189,9 +191,10 @@ no second JSON route was added (#8). Uploaded image URLs arrive with uploads (#1
    `https://www.nms-htf.com/about/divisions/internal-records`). An empty name hides the credit.
 7. **Sheet import** (Admin, **Import** tab, as AGT Galactic Trivia #22): upload the CSV downloads of
    **ProcessingLogs**; preview, then import in one transaction. Rows keep the file's order (`sort_key`). `Y` rows
-   become published, `N` rows `rejected` with their admin notes as a `log_events` note. Values are kept as they are,
-   leading spaces included. A second
-   import of the same file adds nothing. A deviation from SEC-9 (CSV uploads), §8.
+   become published, `N` rows `rejected`, empty ones `submitted`; the admin notes are kept privately
+   (`logs.admin_note` until `log_events` arrives with #9). Values are kept as they are, leading spaces included. A
+   second import of the same file adds nothing. The ProcessedLogs CSV and Form Responses 1 work too, since columns are
+   found by name. A deviation from SEC-9 (CSV uploads), §8.
 8. **Image uploads** (SEC-9): PNG/JPEG/WebP/GIF by magic bytes, 10 MB, at most 3 per log, served inline with
    `nosniff`. An image on an unpublished log is visible to its author, Archivists and the Admin only (a deviation:
    SEC-9 says Admin only, §8). Unreferenced uploads are removed by a daily job that enters the operation lock's

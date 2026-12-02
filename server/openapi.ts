@@ -66,6 +66,7 @@ export async function registerOpenApi(app: FastifyInstance, version: string): Pr
         { name: 'auth', description: 'First-run setup and admin sign-in.' },
         { name: 'admin', description: 'Admin account and dashboard settings.' },
         { name: 'backup', description: 'Backup and restore.' },
+        { name: 'import', description: 'The sheet import: the HTF Google Sheet\'s logs from one of its CSV downloads.' },
         { name: 'logs', description: 'Server log and audit log. Audit entries can be read and exported, never changed.' },
       ],
       components: {

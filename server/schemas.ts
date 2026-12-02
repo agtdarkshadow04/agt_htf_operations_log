@@ -133,6 +133,39 @@ export const RestoreFormSchema = Type.Object({
   action: Type.Optional(Type.Union([Type.Literal('preview'), Type.Literal('restore')], { default: 'preview' })),
 });
 
+// ------------------------------------------------------------------ sheet import (#11)
+
+export const ImportFormSchema = Type.Object({
+  file: Type.String({ format: 'binary', description: 'A CSV download of the HTF sheet (ProcessingLogs, ProcessedLogs or Form Responses 1), at most 1 MiB: text/csv, text/plain or application/vnd.ms-excel.' }),
+  action: Type.Optional(Type.Union([Type.Literal('preview'), Type.Literal('import')], { default: 'preview' })),
+});
+
+const ImportStatusSchema = Type.Union([Type.Literal('published'), Type.Literal('rejected'), Type.Literal('submitted')]);
+
+export const ImportReportSchema = Type.Object({
+  action: Type.Union([Type.Literal('preview'), Type.Literal('import')]),
+  imported: Type.Boolean({ description: 'True once the new logs are stored.' }),
+  rows: Type.Integer({ description: 'Data rows in the file; empty rows are skipped.' }),
+  counts: Type.Object({ published: Type.Integer(), rejected: Type.Integer(), submitted: Type.Integer() },
+    { description: 'New logs by status: Publish? Y is published, N rejected, empty submitted for review.' }),
+  alreadyImported: Type.Integer({ description: 'Rows an earlier import already brought in; they are skipped.' }),
+  problemCount: Type.Integer(),
+  problems: Type.Array(Type.Object({
+    row: Type.Integer({ description: '1-based row in the file.' }),
+    column: Type.String({ description: 'The sheet\'s column name; empty for the whole row or file.' }),
+    code: Type.String({ description: 'no_header, missing_column, required, invalid_date, end_before_start, not_allowed, invalid_url, invalid_coordinates, too_long, starts_with_equals, invalid_publish or duplicate_row.' }),
+  }), { description: 'At most the first 200 problems; any problem refuses the import.' }),
+  ignoredColumns: Type.Array(Type.String()),
+  logs: Type.Array(Type.Object({
+    row: Type.Integer(),
+    status: ImportStatusSchema,
+    outcome: Type.Union([Type.Literal('new'), Type.Literal('already_imported')]),
+    startDate: Type.String(),
+    title: Type.String(),
+    reportingTraveller: Type.String(),
+  })),
+});
+
 export const RestoreReportSchema = Type.Object({
   createdAt: Timestamp,
   appVersion: Type.String(),

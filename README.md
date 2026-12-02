@@ -259,7 +259,7 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `session.secureCookie` | `auto` | `auto` marks the cookie `Secure` for HTTPS requests; `true`/`false` force it. |
 | `rateLimits.login` | `max: 10`, `windowMinutes: 15` | Sign-in and password-change attempts per client. |
 | `rateLimits.setup` | `max: 10`, `windowMinutes: 15` | First-run setup attempts per client. |
-| `rateLimits.adminUploads` | `max: 120`, `windowMinutes: 15` | Admin uploads per client. |
+| `rateLimits.adminUploads` | `max: 120`, `windowMinutes: 15` | Admin uploads per client: sheet imports (previews included). |
 
 ### Keys that can also be set in the dashboard
 
@@ -286,6 +286,7 @@ Open `/admin` and sign in. The dashboard has these tabs:
 - **Settings**: the dashboard-editable keys above. Keys defined in `config.yaml` are read-only.
 - **Server log**: warnings, errors and other entries the server recorded by itself. A badge on the tab (red when there are errors) and a link in the header show new warnings and errors; opening the tab marks them as seen. See [Logs](#logs).
 - **Audit log**: what users did, read-only. See [Logs](#logs).
+- **Import**: bring in the logs of the HTF Google Sheet. See [Importing the Google Sheet](#importing-the-google-sheet).
 - **Backup & restore**: see below.
 - **Account**: change the admin password (other sessions are signed out).
 
@@ -314,7 +315,7 @@ A log has the fields of the Google Form, with these rules (shared by the server 
 
 Titles, names, captions and credits may not start with `=`, so the published CSV never carries a spreadsheet formula.
 The significance and event type are stored and published in English and shown translated. Until writing and review
-(#9) and the sheet import (#11) arrive, there is no way to add logs from the app.
+(#9) arrive, logs come into the app through the sheet import (below).
 
 The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`) and
 `GET /api/logs/{id}`; both return public fields only.
@@ -331,6 +332,35 @@ in it as soon as it is published and leaves it when it is unpublished.
 Values are published exactly as stored, as the sheet published them; review notes never appear in it (the
 **Admin Notes** column stays empty). Unlike the sheet's CSV, scripts on other websites cannot read it from a browser
 (the app sends no CORS headers); servers and the History App's own server-side reads are not affected.
+
+### Importing the Google Sheet
+
+The **Import** tab of the admin dashboard brings in the logs of the HTF Google Sheet:
+
+1. In the sheet, open the **ProcessingLogs** tab and choose **File › Download › Comma-separated values (.csv)**.
+2. In the **Import** tab, choose that file and select **Preview**. The preview counts the rows and the new logs by
+   status and lists every problem with its row and column (an unknown galaxy, a date that is not a date, a link that
+   is not an `http`/`https` URL, a missing title, …). While the file has any problem, nothing can be imported: fix
+   the rows in the sheet and download it again.
+3. Select **Import N logs**. Everything is imported in one go, or nothing is.
+
+| In the sheet | In the app |
+| --- | --- |
+| `Publish?` `Y` | A published log: on the feed and in the published CSV |
+| `Publish?` `N` | A rejected log; its `Admin Notes` are kept as a private note, never shown publicly |
+| `Publish?` empty | A log waiting for review |
+| Row order | The order of the published CSV: imported logs come after the logs already in the app, in the file's order |
+
+Values are kept exactly as in the sheet, leading spaces included, so importing the sheet gives back its published
+CSV byte for byte. Dates may be written as the sheet shows them (`6/1/2026`, month first), as `01-Jun-2026` or as
+`2026-06-01`. A row is the same log as an earlier import when its start date, title and reporting traveller match
+(ignoring case and spacing); such rows are skipped, so importing the same file again adds nothing, and importing a
+newer download adds only the new rows. Changes to rows that were already imported are not applied. The published
+ProcessedLogs CSV and the Form Responses 1 tab can be imported too (Form Responses rows have no `Publish?`, so they
+wait for review).
+
+The file must be a CSV file (`text/csv`, `text/plain` or `application/vnd.ms-excel`) of at most 1 MiB, in UTF-8. It is
+read in memory and discarded: never stored on the server.
 
 ## Backup & restore
 

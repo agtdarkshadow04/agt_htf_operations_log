@@ -46,3 +46,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `GET /api/published-logs.csv` returns every published log in exactly the format of the HTF Google Sheet's published
   ProcessedLogs CSV, byte for byte, so whatever reads the sheet's CSV, the AGT History App included, only needs the
   new URL. The public page links it in the footer as **Published logs (CSV)**.
+- **Sheet import** ([#11](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/11)): the admin dashboard's
+  new **Import** tab reads a CSV download of the HTF Google Sheet (the ProcessingLogs tab; the published
+  ProcessedLogs CSV and Form Responses 1 work too), previews it with every problem's row and column, and imports the
+  new rows in one transaction: `Publish?` Y as published, N as rejected (its Admin Notes kept as a private note), empty
+  as waiting for review. Values are kept as in the sheet and the sheet's order is kept in the published CSV, so
+  importing the sheet reproduces its published CSV byte for byte. Importing the same file again adds nothing.
+  `POST /api/admin/import`, rate limited by `rateLimits.adminUploads`.
+- Wide admin tables scroll inside their panel instead of widening the page on narrow screens.

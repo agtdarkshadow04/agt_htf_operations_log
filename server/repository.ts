@@ -130,6 +130,10 @@ export interface StoredLog {
   sortKey: number | null;
   submittedAt: string | null;
   publishedAt: string | null;
+  /** The sheet row an imported log came from (#11); null for logs written in the app. */
+  importKey?: string | null;
+  /** A private review note; never public. */
+  adminNote?: string;
 }
 
 interface LogRow {
@@ -177,11 +181,12 @@ export function insertLog(db: Db, log: StoredLog): string {
   db.transaction(() => {
     db.prepare(`INSERT INTO logs (id, status, title, body, start_date, end_date, significance, event_type, galaxy, region,
       system, planet, coordinates, planet_index, reporting_traveller, mentioned_travellers, mentioned_civilizations,
-      sort_key, submitted_at, published_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      sort_key, submitted_at, published_at, import_key, admin_note, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, log.status, log.title, log.body, log.startDate, log.endDate, log.significance, log.eventType, log.galaxy,
       log.region, log.system, log.planet, log.coordinates, log.planetIndex, log.reportingTraveller,
-      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, timestamp, timestamp,
+      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, log.importKey ?? null, log.adminNote ?? '',
+      timestamp, timestamp,
     );
     const insertLink = db.prepare('INSERT INTO log_links (log_id, position, url) VALUES (?, ?, ?)');
     log.links.forEach((url, index) => insertLink.run(id, index + 1, url));
@@ -236,6 +241,19 @@ export function listPublishedLogs(db: Db, options: { limit: number; after: LogFe
     items: page.map((row) => toApiLog(db, row)),
     next: rows.length > options.limit && last ? { startDate: last.start_date, id: last.id } : null,
   };
+}
+
+/** The import keys (#11) already stored, of the given ones. */
+export function existingImportKeys(db: Db, keys: readonly string[]): Set<string> {
+  const found = new Set<string>();
+  const select = db.prepare('SELECT 1 FROM logs WHERE import_key = ?');
+  for (const key of keys) if (select.get(key) !== undefined) found.add(key);
+  return found;
+}
+
+/** The next free sort key: new logs go after every log already in the CSV order. */
+export function nextSortKey(db: Db): number {
+  return (db.prepare('SELECT coalesce(max(sort_key), 0) + 1 AS n FROM logs').get() as { n: number }).n;
 }
 
 /** Rows per content table, for the restore report. */
