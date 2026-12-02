@@ -14,6 +14,9 @@ const GOOD = [',,,,', HEADER, row('', '', '07/04/2026', 'Browser import waiting 
 const BROKEN = [HEADER, row('', '', '13/45/2026', 'Browser import broken log')].join('\r\n');
 
 async function expectNoAxeViolations(page: Page, label: string) {
+  // Measure the settled page: a dialog fading in is semi-transparent, which axe would report as low contrast.
+  await page.waitForFunction(() => document.getAnimations()
+    .every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(results.violations.map((violation) => violation.id), `axe violations on ${label}`).toEqual([]);
 }

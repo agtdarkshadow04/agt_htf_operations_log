@@ -6,6 +6,9 @@ import { ADMIN_STATE, expect, test } from './fixtures';
 // iam.enabled on for these tests and off again at the end.
 
 async function expectNoAxeViolations(page: Page, label: string) {
+  // Measure the settled page: a dialog fading in is semi-transparent, which axe would report as low contrast.
+  await page.waitForFunction(() => document.getAnimations()
+    .every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(results.violations.map((violation) => violation.id), `axe violations on ${label}`).toEqual([]);
 }

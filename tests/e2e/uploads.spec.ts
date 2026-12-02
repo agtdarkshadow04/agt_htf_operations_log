@@ -6,6 +6,9 @@ import { ADMIN_STATE, E2E_PORT, WIDTHS, expect, hasHorizontalScroll, test } from
 // the log; then the feed shows it to everyone and the published CSV links it absolutely. Everything is deleted again.
 
 async function expectNoAxeViolations(page: Page, label: string) {
+  // Measure the settled page: a dialog fading in is semi-transparent, which axe would report as low contrast.
+  await page.waitForFunction(() => document.getAnimations()
+    .every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   const summary = results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`);
   expect(summary, `axe violations on ${label}`).toEqual([]);
