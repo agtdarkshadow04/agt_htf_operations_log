@@ -76,6 +76,9 @@ export function isIsoDate(value: string): boolean {
   return date.toISOString().slice(0, 10) === value;
 }
 
+/** The AGT stardate year is the calendar year plus this. */
+export const STARDATE_OFFSET = 1716;
+
 /**
  * The AGT stardate of a date, as the sheet computes it: the year plus 1716, then the day and the month, each with two
  * digits (`2019-03-09` → `3735.09.03`). Empty for anything that is not a date.
@@ -83,7 +86,7 @@ export function isIsoDate(value: string): boolean {
 export function agtStardate(isoDate: string): string {
   const match = ISO_DATE.exec(isoDate);
   if (!match || !isIsoDate(isoDate)) return '';
-  return `${Number(match[1]) + 1716}.${match[3]}.${match[2]}`;
+  return `${Number(match[1]) + STARDATE_OFFSET}.${match[3]}.${match[2]}`;
 }
 
 /** Galactic coordinates as No Man's Sky shows them: four groups of four hexadecimal digits. */

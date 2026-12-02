@@ -106,6 +106,23 @@ export const LogListQuery = Type.Object({
   to: FeedFilter('Logs that start on or before this date, `YYYY-MM-DD`.', 10),
 }, { additionalProperties: false });
 
+const TimelineEntrySchema = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  title: Type.String(),
+  startDate: Type.String({ description: '`YYYY-MM-DD`.' }),
+  endDate: Type.String({ description: '`YYYY-MM-DD`, or empty.' }),
+  significance: Type.String(),
+  eventType: Type.String(),
+});
+
+export const TimelineSchema = Type.Object({
+  years: Type.Array(Type.Object({
+    year: Type.Integer({ description: 'The year of the logs\' start dates.' }),
+    stardateYear: Type.Integer({ description: 'The AGT stardate year: the year plus 1716.' }),
+    logs: Type.Array(TimelineEntrySchema, { description: 'Newest start date first.' }),
+  }), { description: 'Newest year first.' }),
+});
+
 export const NameRecordSchema = Type.Object({
   name: Type.String({ description: 'The name as the logs spell it.' }),
   logs: Type.Integer({ description: 'Published logs that name them.' }),

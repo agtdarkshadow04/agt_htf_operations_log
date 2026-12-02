@@ -36,8 +36,8 @@ export function logIdFromSearch(search: string): string | null {
   return isUuidV4(id) ? id : null;
 }
 
-/** The pages besides the feed and a log (FE-4): the member sign-in (MEM-8), writing and review (#9). */
-export const PAGE_NAMES = ['login', 'write', 'my-logs', 'review'] as const;
+/** The pages besides the feed and a log (FE-4): the member sign-in (MEM-8), writing and review (#9), the timeline (#16). */
+export const PAGE_NAMES = ['login', 'write', 'my-logs', 'review', 'timeline'] as const;
 export type PageName = (typeof PAGE_NAMES)[number];
 
 /** `?page=<name>`, and for the write page the log being edited: `?page=write&id=<id>`. */

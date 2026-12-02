@@ -486,6 +486,15 @@ export function listRecentlyPublishedLogs(db: Db, limit: number): (ApiLog & { up
   return rows.map((row) => ({ ...toApiLog(db, row), updatedAt: row.updated_at }));
 }
 
+/** One published log on the timeline (#16): enough to list it and link its page. */
+export interface TimelineEntry { id: string; title: string; startDate: string; endDate: string; significance: string; eventType: string }
+
+/** Every published log, newest start date first, the ID as the tie-breaker: the timeline's entries. */
+export function listTimeline(db: Db, limit: number): TimelineEntry[] {
+  return db.prepare(`SELECT id, title, start_date AS startDate, end_date AS endDate, significance, event_type AS eventType
+    FROM logs WHERE status = 'published' ORDER BY start_date DESC, id DESC LIMIT ?`).all(limit) as TimelineEntry[];
+}
+
 /** The position after a log in the feed: its start date and ID (API-8). */
 export interface LogFeedPosition { startDate: string; id: string }
 

@@ -5,19 +5,23 @@
 import type { FastifyInstance } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { Type } from '@sinclair/typebox';
-import { isIsoDate } from '../src/lib/logFields';
+import { STARDATE_OFFSET, isIsoDate } from '../src/lib/logFields';
 import { isUuidV4 } from '../src/lib/validation';
 import type { AppContext } from './context';
 import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
 import { processedLogsCsv } from '../src/lib/processedLogsCsv';
 import { parseUploadUrl } from '../src/lib/uploads';
-import { getPublishedLog, listCsvLogs, listPublishedLogs, listRecentlyPublishedLogs, nameRecord, publishedLogFacets } from './repository';
+import { getPublishedLog, listCsvLogs, listPublishedLogs, listRecentlyPublishedLogs, listTimeline, nameRecord, publishedLogFacets } from './repository';
+import type { TimelineEntry } from './repository';
 import { ATOM_ENTRIES, atomFeed } from './atomFeed';
 import { setting } from './context';
 import { SEARCH_LIMITS, validateLogFilters } from '../src/lib/logSearch';
 import type { LogFeedPosition } from './repository';
-import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, NameRecordSchema, binaryResponse } from './schemas';
+import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, NameRecordSchema, TimelineSchema, binaryResponse } from './schemas';
+
+/** The timeline lists every published log; this only bounds a response no archive comes near. */
+const TIMELINE_LIMIT = 20_000;
 
 /** Feed cursors are opaque to clients (API-8): base64url of the last log's start date and ID. */
 export function encodeLogCursor(position: LogFeedPosition): string {
@@ -77,6 +81,25 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
       return record;
     });
   }
+
+  // The timeline (#16): every published log by year, compact; the AGT History App has the full timeline.
+  app.get('/api/logs/timeline', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getLogTimeline', tags: ['public'],
+      summary: 'Lists every published log by year of its start date, newest first, with the AGT stardate year.',
+      security: SECURITY.public,
+      response: { 200: TimelineSchema, ...errorResponses },
+    },
+  }, async () => {
+    const years: { year: number; stardateYear: number; logs: TimelineEntry[] }[] = [];
+    for (const entry of listTimeline(context.db, TIMELINE_LIMIT)) {
+      const year = Number(entry.startDate.slice(0, 4));
+      if (years.at(-1)?.year !== year) years.push({ year, stardateYear: year + STARDATE_OFFSET, logs: [] });
+      years.at(-1)!.logs.push(entry);
+    }
+    return { years };
+  });
 
   app.get('/api/logs/facets', {
     config: { writesData: false },
