@@ -140,7 +140,7 @@ describe('submission and review (#9)', () => {
     assert.match(published, /\r\nY,,20-Jun-2026,Low,Oimudumu,AGT Momusthandi HTF,,The academy opened its doors\.,IGravemind,,HTF Alba Research Academy,Hyades,Base,Tess Traveller,/);
 
     // Published: the author can no longer edit or delete it in place.
-    assert.deepEqual((await call('tess', 'GET', `/api/member/logs/${log.id}`)).json().actions, []);
+    assert.deepEqual((await call('tess', 'GET', `/api/member/logs/${log.id}`)).json().actions, ['revise'], 'only a revision');
     assert.equal((await call('tess', 'PUT', `/api/member/logs/${log.id}`, { version: log.version, ...complete() })).statusCode, 403);
     assert.equal((await call('tess', 'DELETE', `/api/member/logs/${log.id}?version=${log.version}`)).statusCode, 403);
 

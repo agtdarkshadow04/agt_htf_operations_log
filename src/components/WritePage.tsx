@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import type { ApiLog, MemberLog, MemberSession } from '../lib/api';
+import type { ApiLog, LogContentView, MemberLog, MemberSession } from '../lib/api';
 import { roleAtLeast } from '../lib/api';
 import { ApiError } from '../lib/client';
 import type { FieldError } from '../lib/errors';
 import { errorText, fieldErrorText } from '../lib/errors';
 import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, splitNames } from '../lib/logFields';
-import { createLog, getMemberLog, transitionLog, updateLog } from '../lib/memberApi';
+import { createLog, getMemberLog, reviseLog, transitionLog, updateLog } from '../lib/memberApi';
 import { LOG_LIMITS, validateLogInput } from '../lib/validation';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
 import { LogCard, labelOf } from './LogCard';
-import { LogHistory } from './LogHistory';
+import { LogHistory, latestNote } from './LogHistory';
 
 /** The form's state: every field as text, five link slots and three image slots. */
 interface FormState {
@@ -31,7 +31,8 @@ function emptyForm(member: MemberSession): FormState {
   };
 }
 
-function formOf(log: MemberLog): FormState {
+function formOf(source: MemberLog | LogContentView): FormState {
+  const log = source;
   const links = [...log.links, '', '', '', '', ''].slice(0, 5);
   const images = [...log.images.map((image) => ({ ...image })), ...emptyImages()].slice(0, 3);
   return {
@@ -104,6 +105,7 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     eventType: t.fieldEventType, galaxy: t.fieldGalaxy, region: t.fieldRegion, system: t.fieldSystem, planet: t.fieldPlanet,
     coordinates: t.galacticCoordinates, planetIndex: t.fieldPlanetIndex, reportingTraveller: t.fieldReportingTraveller,
     mentionedTravellers: t.mentionedTravellers, mentionedCivilizations: t.mentionedCivilizations, links: t.links, images: t.fieldImages,
+    revision: t.fieldRevision,
   };
   const labelFor = (field: string) => {
     const [base, index, part] = field.split('.');
@@ -122,7 +124,8 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     const controller = new AbortController();
     getMemberLog(id, controller.signal).then((loaded) => {
       setLog(loaded);
-      setForm(formOf(loaded));
+      // A published log is edited through its open revision, if it has one (#9).
+      setForm(formOf(loaded.revision ? loaded.revision.content : loaded));
       setLoading(false);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
@@ -137,7 +140,9 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     if (!loading) headingRef.current?.focus();
   }, [loading]);
 
-  const editable = log === null || log.actions.includes('edit');
+  /** A published log changes through a revision: the published text stays until an Archivist accepts it. */
+  const revising = log !== null && log.status === 'published' && log.actions.includes('revise');
+  const editable = log === null || log.actions.includes('edit') || revising;
   const isDraft = log === null || log.status === 'draft';
 
   /** Saves the form: creates the draft at its first save, then replaces it at its version. Returns the saved log. */
@@ -179,6 +184,21 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage('');
+    if (revising && log) {
+      const result = validateLogInput(payloadOf(form));
+      if (!result.ok) { showErrors(result.errors); return; }
+      setBusy(true);
+      try {
+        await reviseLog(log, payloadOf(form));
+        onDone(t.revisionSubmitted);
+      } catch (error) {
+        if (error instanceof ApiError && error.fields?.length) showErrors(error.fields);
+        else setFormError(errorText(error, t));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!(log === null || log.actions.includes('submit'))) {
       // A log under review: Save changes.
       const result = validateLogInput(payloadOf(form));
@@ -231,14 +251,17 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
   );
   const bodyLength = [...form.body].length;
   // The author submits a draft, and resubmits after changes were requested or the log was rejected.
-  const canSubmit = log === null || log.actions.includes('submit');
+  const canSubmit = !revising && (log === null || log.actions.includes('submit'));
+  const revisionNote = revising && log?.revision?.status === 'changes_requested' ? latestNote(log.events) : null;
   const resubmit = log !== null && (log.status === 'changes_requested' || log.status === 'rejected');
 
   return (
     <section className="write-page" aria-labelledby="write-title">
       <p className="eyebrow">{log ? (t as Record<string, string>)[`status.${log.status}`] : t.statusNew}</p>
-      <h1 id="write-title" ref={headingRef} tabIndex={-1}>{log ? t.editHeading : t.writeHeading}</h1>
+      <h1 id="write-title" ref={headingRef} tabIndex={-1}>{revising ? t.proposeChange : log ? t.editHeading : t.writeHeading}</h1>
       {!editable && <p className="admin-notice" role="status">{t.readOnlyLog}</p>}
+      {revising && <p className="admin-notice">{t.revisionNotice}</p>}
+      {revisionNote && <p className="review-note"><strong>{formatTranslation(t.noteFrom, { name: revisionNote.actorName })}</strong> {revisionNote.note}</p>}
       <div role="status" className="write-status">{message && <p className="success-note">{message}</p>}</div>
       {formError && <p className="error-note" role="alert">{formError}</p>}
       <div className="write-layout">
@@ -311,7 +334,7 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
                 <button className="button button-secondary" type="button" onClick={() => void save(false)}>{isDraft ? t.saveDraft : t.saveChanges}</button>
               )}
               <button className="button button-primary" type="submit">
-                {canSubmit ? (resubmit ? t.resubmit : t.submitForReview) : t.saveChanges}
+                {revising ? (log?.revision ? t.updateRevision : t.submitRevision) : canSubmit ? (resubmit ? t.resubmit : t.submitForReview) : t.saveChanges}
               </button>
             </div>
           </fieldset>

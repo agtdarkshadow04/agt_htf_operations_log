@@ -29,6 +29,8 @@ export const FIELD_CODES = [
   'end_before_start', 'starts_with_equals', 'word_count',
   // AGT sign-in (IAM-5).
   'email_not_allowed',
+  // Revisions (#9): a revision that changes nothing.
+  'unchanged',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number] | (typeof ADMIN_ERROR_CODES)[number];

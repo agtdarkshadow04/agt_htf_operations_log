@@ -18,9 +18,21 @@ import type { LogAction, LogContent, LogEvent, MemberLogPosition, MemberLogRecor
 /** Who acts: a member, or the Admin (#9, the Admin's Logs tab). */
 export type LogActor = { kind: 'member'; member: AdminMember } | { kind: 'admin'; username: string };
 
-/** A log with its history and the actions its viewer may take. */
+/** A log's open revision, as its author and Archivists see it (#9). */
+export interface RevisionView {
+  id: string;
+  status: 'submitted' | 'changes_requested';
+  version: number;
+  authorName: string;
+  content: LogContent;
+  submittedAt: string;
+  updatedAt: string;
+}
+
+/** A log with its history, its open revision and the actions its viewer may take. */
 export interface MemberLog extends MemberLogRecord {
   events: LogEvent[];
+  revision: RevisionView | null;
   actions: LogActionName[];
 }
 
@@ -67,7 +79,12 @@ export class LogService {
   }
 
   private view(actor: LogActor, record: MemberLogRecord): MemberLog {
-    return { ...record, events: repo.listLogEvents(this.db, record.id), actions: allowedLogActions(viewerOf(actor), record) };
+    const open = record.status === 'published' ? repo.getOpenRevision(this.db, record.id) : null;
+    const revision = open && (open.status === 'submitted' || open.status === 'changes_requested') ? {
+      id: open.id, status: open.status, version: open.version, authorName: open.authorName, content: open.content,
+      submittedAt: open.submittedAt, updatedAt: open.updatedAt,
+    } : null;
+    return { ...record, events: repo.listLogEvents(this.db, record.id), revision, actions: allowedLogActions(viewerOf(actor), record, open) };
   }
 
   /** The log, if the actor may see it; `404` otherwise, so other members' logs stay unknown. */
@@ -81,8 +98,19 @@ export class LogService {
   private loadFor(actor: LogActor, id: string, version: number, action: LogActionName): MemberLogRecord {
     const record = this.load(actor, id);
     if (record.version !== version) throw conflict();
-    if (!allowedLogActions(viewerOf(actor), record).includes(action)) throw forbidden();
+    const open = record.status === 'published' ? repo.getOpenRevision(this.db, record.id) : null;
+    if (!allowedLogActions(viewerOf(actor), record, open).includes(action)) throw forbidden();
     return record;
+  }
+
+  /** The log and its open revision at the revision's `version`, if the action on it is allowed. */
+  private loadRevision(actor: LogActor, id: string, revisionVersion: number, action: LogActionName): { record: MemberLogRecord; revision: repo.RevisionRecord } {
+    const record = this.load(actor, id);
+    const revision = record.status === 'published' ? repo.getOpenRevision(this.db, record.id) : null;
+    if (!revision) throw notFound();
+    if (revision.version !== revisionVersion) throw conflict();
+    if (!allowedLogActions(viewerOf(actor), record, revision).includes(action)) throw forbidden();
+    return { record, revision };
   }
 
   get(actor: LogActor, id: string): MemberLog {
@@ -199,9 +227,87 @@ export class LogService {
     return this.transition(actor, id, version, 'reject', () => ({ status: 'rejected', event: 'rejected', note: text }));
   }
 
+  /** Takes a log off the feed and the CSV; an open revision is closed with it (an unpublished log is edited directly). */
   unpublish(actor: LogActor, id: string, version: number, note: string): MemberLog {
     const text = checkNote(note, false);
-    return this.transition(actor, id, version, 'unpublish', () => ({ status: 'unpublished', event: 'unpublished', note: text }));
+    return this.db.transaction(() => {
+      const open = isUuidV4(id) ? repo.getOpenRevision(this.db, id.toLowerCase()) : null;
+      const log = this.transition(actor, id, version, 'unpublish', () => ({ status: 'unpublished', event: 'unpublished', note: text }));
+      if (open) {
+        repo.updateRevisionStatus(this.db, open.id, open.version, 'rejected');
+        repo.insertLogEvent(this.db, log.id, { ...eventActor(actor), action: 'revision_rejected' });
+      }
+      return this.get(actor, log.id);
+    })();
+  }
+
+  // ------------------------------------------------------------- revisions of published logs (#9)
+
+  /**
+   * Proposes a change to a published log, or replaces the open revision (one per log; changing it after changes were
+   * requested submits it again). The published text stays live until an Archivist accepts it. `revisionVersion` is
+   * required while a revision is open.
+   */
+  revise(actor: LogActor, id: string, version: number, revisionVersion: number | undefined, raw: Record<string, unknown>): { log: MemberLog; notices: FieldError[]; changed: string[] } {
+    const record = this.loadFor(actor, id, version, 'revise');
+    const open = repo.getOpenRevision(this.db, record.id);
+    const { content, notices } = this.content(actor, raw, false, record);
+    const changed = (Object.keys(content) as (keyof LogContent)[]).filter((key) => JSON.stringify(content[key]) !== JSON.stringify(record[key]));
+    if (changed.length === 0) validation([fieldError('revision', 'unchanged', 'The revision')]);
+    this.db.transaction(() => {
+      if (open) {
+        if (open.version !== revisionVersion) throw conflict();
+        if (!repo.updateRevisionContent(this.db, open.id, open.version, content, record.version)) throw conflict();
+        if (open.status === 'changes_requested') repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'revision_submitted' });
+      } else {
+        const author = actor.kind === 'admin'
+          ? { authorType: 'admin' as const, authorId: null, authorName: actor.username }
+          : { authorType: 'member' as const, authorId: actor.member.id, authorName: actor.member.displayName };
+        repo.insertRevision(this.db, { logId: record.id, ...author, content, baseVersion: record.version });
+        repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'revision_submitted' });
+      }
+    })();
+    return { log: this.get(actor, record.id), notices, changed };
+  }
+
+  /** Applies the open revision to the published log: its content changes, its place in the CSV stays. */
+  acceptRevision(actor: LogActor, id: string, revisionVersion: number): MemberLog {
+    const { record, revision } = this.loadRevision(actor, id, revisionVersion, 'acceptRevision');
+    this.db.transaction(() => {
+      if (!repo.updateLogContent(this.db, record.id, record.version, revision.content)) throw conflict();
+      if (!repo.updateRevisionStatus(this.db, revision.id, revision.version, 'accepted')) throw conflict();
+      repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'revision_accepted' });
+    })();
+    return this.get(actor, record.id);
+  }
+
+  requestRevisionChanges(actor: LogActor, id: string, revisionVersion: number, note: string): MemberLog {
+    const text = checkNote(note, true);
+    return this.closeOrReturnRevision(actor, id, revisionVersion, 'requestRevisionChanges', 'changes_requested', 'revision_changes_requested', text);
+  }
+
+  rejectRevision(actor: LogActor, id: string, revisionVersion: number, note: string): MemberLog {
+    const text = checkNote(note, false);
+    return this.closeOrReturnRevision(actor, id, revisionVersion, 'rejectRevision', 'rejected', 'revision_rejected', text);
+  }
+
+  /** The revision's author takes it back; the published log stays as it is. */
+  withdrawRevision(actor: LogActor, id: string, revisionVersion: number): MemberLog {
+    const { record, revision } = this.loadRevision(actor, id, revisionVersion, 'withdrawRevision');
+    this.db.transaction(() => {
+      if (!repo.deleteRevision(this.db, revision.id, revision.version)) throw conflict();
+      repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'revision_withdrawn' });
+    })();
+    return this.get(actor, record.id);
+  }
+
+  private closeOrReturnRevision(actor: LogActor, id: string, revisionVersion: number, action: LogActionName, status: 'changes_requested' | 'rejected', event: LogAction, note: string): MemberLog {
+    const { record, revision } = this.loadRevision(actor, id, revisionVersion, action);
+    this.db.transaction(() => {
+      if (!repo.updateRevisionStatus(this.db, revision.id, revision.version, status)) throw conflict();
+      repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: event, note });
+    })();
+    return this.get(actor, record.id);
   }
 
   /** Deletes a log at `version`, with its history. */

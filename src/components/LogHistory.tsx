@@ -33,8 +33,8 @@ export function LogHistory({ events, translations: t, locale, offsetMinutes }: {
 export function latestNote(events: LogEventView[]): LogEventView | null {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
-    if (['changes_requested', 'rejected', 'unpublished'].includes(event.action) && event.note) return event;
-    if (['submitted', 'resubmitted', 'published'].includes(event.action)) return null;
+    if (['changes_requested', 'rejected', 'unpublished', 'revision_changes_requested', 'revision_rejected'].includes(event.action) && event.note) return event;
+    if (['submitted', 'resubmitted', 'published', 'revision_submitted', 'revision_accepted', 'revision_withdrawn'].includes(event.action)) return null;
   }
   return null;
 }

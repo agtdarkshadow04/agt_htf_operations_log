@@ -4,13 +4,14 @@ import { ApiError } from '../lib/client';
 import { errorText, fieldErrorText } from '../lib/errors';
 import { MAX_NOTE_LENGTH } from '../lib/logRules';
 import { formatLogDate, formatTimestamp, pageHref } from '../lib/logView';
-import { deleteLog, listMemberLogs, transitionLog } from '../lib/memberApi';
-import type { LogTransition } from '../lib/memberApi';
+import { deleteLog, listMemberLogs, reviewRevision, transitionLog, withdrawRevision } from '../lib/memberApi';
+import type { LogTransition, RevisionAction } from '../lib/memberApi';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
 import { ConfirmDialog } from './ConfirmDialog';
 import { inAppClick, labelOf } from './LogCard';
 import { LogHistory, latestNote } from './LogHistory';
+import { RevisionDiff } from './RevisionDiff';
 
 interface PageProps {
   translations: Translations;
@@ -24,8 +25,17 @@ interface PageProps {
   initialMessage?: string;
 }
 
+/** What an action does: a status change, a deletion, or a step of a revision (#9). */
+type ListAction = LogTransition | 'delete' | `revision-${RevisionAction}` | 'revision-withdraw';
+
 /** An action waiting for its confirmation: the destructive and noted ones ask first. */
-type Pending = { log: MemberLog; action: LogTransition | 'delete' };
+type Pending = { log: MemberLog; action: ListAction };
+
+const isRevisionAction = (action: ListAction): action is `revision-${RevisionAction}` | 'revision-withdraw' => action.startsWith('revision-');
+
+const REVISION_ACTIONS: Record<string, ListAction> = {
+  acceptRevision: 'revision-accept', requestRevisionChanges: 'revision-request-changes', rejectRevision: 'revision-reject', withdrawRevision: 'revision-withdraw',
+};
 
 /** The actions a log offers in a list, in the order of `LOG_ACTIONS`, mapped to their API paths. */
 const TRANSITIONS: Record<string, LogTransition> = {
@@ -62,7 +72,7 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
     headingRef.current?.focus();
   }, [load]);
 
-  const run = async (log: MemberLog, action: LogTransition | 'delete', text?: string) => {
+  const run = async (log: MemberLog, action: ListAction, text?: string) => {
     setProblem('');
     setMessage('');
     try {
@@ -70,6 +80,18 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
         await deleteLog(log);
         setLogs((current) => current.filter((item) => item.id !== log.id));
         setMessage(t.logDeleted);
+      } else if (isRevisionAction(action)) {
+        const result = action === 'revision-withdraw'
+          ? await withdrawRevision(log)
+          : await reviewRevision(log, action.slice('revision-'.length) as RevisionAction, action === 'revision-accept' ? undefined : text);
+        const waiting = result.log.status === 'submitted' || result.log.revision?.status === 'submitted';
+        setLogs((current) => (scope === 'queue' && !waiting
+          ? current.filter((item) => item.id !== log.id)
+          : current.map((item) => (item.id === log.id ? result.log : item))));
+        setMessage(({
+          'revision-accept': t.revisionAccepted, 'revision-request-changes': t.revisionReturned, 'revision-reject': t.revisionRejected,
+          'revision-withdraw': t.revisionWithdrawn,
+        } as Record<string, string>)[action]);
       } else {
         const result = await transitionLog(log, action, text);
         // The queue keeps only submitted logs; My logs keeps them all.
@@ -93,10 +115,10 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
     }
   };
 
-  const ask = (log: MemberLog, action: LogTransition | 'delete') => {
+  const ask = (log: MemberLog, action: ListAction) => {
     setNote('');
     setNoteError('');
-    if (action === 'delete' || action === 'request-changes' || action === 'reject' || action === 'unpublish') setPending({ log, action });
+    if (['delete', 'request-changes', 'reject', 'unpublish', 'revision-request-changes', 'revision-reject'].includes(action)) setPending({ log, action });
     else void run(log, action);
   };
 
@@ -106,13 +128,15 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
       case 'delete': return { title: t.confirmDeleteLogTitle, text: formatTranslation(t.confirmDeleteLog, { title }), label: t.deleteLog };
       case 'request-changes': return { title: t.requestChanges, text: formatTranslation(t.requestChangesText, { title }), label: t.requestChanges };
       case 'reject': return { title: t.reject, text: formatTranslation(t.rejectText, { title }), label: t.reject };
+      case 'revision-request-changes': return { title: t.requestChanges, text: formatTranslation(t.requestRevisionChangesText, { title }), label: t.requestChanges };
+      case 'revision-reject': return { title: t.rejectRevision, text: formatTranslation(t.rejectRevisionText, { title }), label: t.rejectRevision };
       default: return { title: t.unpublish, text: formatTranslation(t.unpublishText, { title }), label: t.unpublish };
     }
   };
 
   const confirmNote = () => {
     if (!pending) return;
-    if (pending.action === 'request-changes' && !note.trim()) {
+    if ((pending.action === 'request-changes' || pending.action === 'revision-request-changes') && !note.trim()) {
       setNoteError(fieldErrorText({ code: 'required', message: '' }, t.reviewNote, t));
       return;
     }
@@ -141,6 +165,11 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
                 <article className="member-log" aria-labelledby={headingId}>
                   <p className="log-badges">
                     <span className={`status-pill status-${log.status}`}>{status(log)}</span>
+                    {log.revision && (
+                      <span className={`status-pill status-${log.revision.status}`}>
+                        {log.revision.status === 'submitted' ? t.revisionWaiting : t.revisionChangesRequested}
+                      </span>
+                    )}
                     {log.significance && <span className="log-badge">{labelOf(t, 'significance', log.significance)}</span>}
                     {log.imported && <span className="log-badge">{t.importedLog}</span>}
                   </p>
@@ -149,6 +178,11 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
                     <time dateTime={log.startDate}>{formatLogDate(log.startDate, locale)}</time>
                     {' · '}{formatTranslation(t.reportedBy, { name: log.reportingTraveller || '—' })}
                   </p>
+                  {log.revision && (
+                    <p className="field-help">
+                      {formatTranslation(t.revisionBy, { name: log.revision.authorName, date: formatTimestamp(log.revision.submittedAt, locale, offsetMinutes) })}
+                    </p>
+                  )}
                   <p className="field-help">
                     {mine || !log.submittedAt
                       ? formatTranslation(t.lastChanged, { date: formatTimestamp(log.updatedAt, locale, offsetMinutes) })
@@ -157,7 +191,8 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
                   {lastNote && (
                     <p className="review-note"><strong>{formatTranslation(t.noteFrom, { name: lastNote.actorName })}</strong> {lastNote.note}</p>
                   )}
-                  {!mine && <p className="member-log-body">{log.body}</p>}
+                  {!mine && !log.revision && <p className="member-log-body">{log.body}</p>}
+                  {log.revision && <RevisionDiff published={log} proposed={log.revision.content} translations={t} />}
                   <details>
                     <summary>{t.history}</summary>
                     <LogHistory events={log.events} translations={t} locale={locale} offsetMinutes={offsetMinutes} />
@@ -173,6 +208,18 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
                         type="button" onClick={() => ask(log, TRANSITIONS[action])}>
                         {({ submit: log.status === 'draft' ? t.submitForReview : t.resubmit, withdraw: t.withdraw, publish: t.publish,
                           requestChanges: t.requestChanges, reject: t.reject, unpublish: t.unpublish } as Record<string, string>)[action]}
+                      </button>
+                    ))}
+                    {log.actions.includes('revise') && (
+                      <a className="button button-secondary" href={pageHref('write', log.id)} onClick={(event) => inAppClick(event, () => onEdit(log.id))}>
+                        {log.revision ? t.editRevision : t.proposeChange}
+                      </a>
+                    )}
+                    {log.actions.filter((action) => action in REVISION_ACTIONS).map((action) => (
+                      <button key={action} className={action === 'acceptRevision' ? 'button button-primary' : action === 'rejectRevision' ? 'button danger' : 'button button-secondary'}
+                        type="button" onClick={() => ask(log, REVISION_ACTIONS[action])}>
+                        {({ acceptRevision: t.acceptRevision, requestRevisionChanges: t.requestChanges, rejectRevision: t.rejectRevision,
+                          withdrawRevision: t.withdrawRevision } as Record<string, string>)[action]}
                       </button>
                     ))}
                     {log.actions.includes('delete') && (
@@ -192,12 +239,12 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
         const text = confirmText(pending);
         return (
           <ConfirmDialog title={text.title} text={text.text} confirmLabel={text.label} cancelLabel={t.cancel}
-            tone={pending.action === 'delete' || pending.action === 'reject' ? 'danger' : 'primary'}
+            tone={pending.action === 'delete' || pending.action === 'reject' || pending.action === 'revision-reject' ? 'danger' : 'primary'}
             onConfirm={confirmNote} onCancel={() => setPending(null)}>
             {pending.action !== 'delete' && (
               <div className="text-field">
                 <label className="field">
-                  <span>{pending.action === 'request-changes' ? t.reviewNote : t.reviewNoteOptional}</span>
+                  <span>{pending.action === 'request-changes' || pending.action === 'revision-request-changes' ? t.reviewNote : t.reviewNoteOptional}</span>
                   <textarea rows={4} value={note} maxLength={MAX_NOTE_LENGTH} aria-invalid={noteError ? true : undefined}
                     onChange={(change) => setNote(change.target.value)} />
                 </label>

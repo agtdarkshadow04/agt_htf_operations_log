@@ -1134,3 +1134,61 @@ a {
 .status-pill.status-rejected { color: #ff6b5e; border-color: var(--htf-danger-line); }
 .status-pill.status-draft,
 .status-pill.status-unpublished { color: var(--muted); }
+
+/* ------------------------------------------------------------------ revisions of published logs (#9) */
+
+.revision-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.revision-diff h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.revision-field h4 {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.revision-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+
+.revision-side-label {
+  margin: 0 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.revision-text {
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.revision-text del {
+  color: #ff8b86;
+  background: rgba(255, 5, 0, 0.12);
+}
+
+.revision-text ins {
+  color: #9ff0c4;
+  text-decoration: none;
+  background: rgba(123, 219, 168, 0.12);
+}

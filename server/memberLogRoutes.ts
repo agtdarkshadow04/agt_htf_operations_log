@@ -9,7 +9,8 @@ import type { LogActor, MemberLog } from './memberLogs';
 import { SECURITY, errorResponses } from './openapi';
 import {
   LogCreateSchema, LogDeleteQuery, LogNoteSchema, LogUpdateSchema, LogVersionSchema, MemberLogCountsSchema, MemberLogListQuery,
-  MemberLogPageSchema, MemberLogResultSchema, MemberLogSchema, NoContent,
+  MemberLogPageSchema, MemberLogResultSchema, MemberLogSchema, NoContent, RevisionActionSchema, RevisionUpdateSchema,
+  RevisionWithdrawQuery,
 } from './schemas';
 
 const LogIdParams = Type.Object({ id: Type.String({ maxLength: 64 }) }, { additionalProperties: false });
@@ -125,6 +126,67 @@ export function registerMemberLogRoutes(fastify: FastifyInstance, context: AppCo
       return { log, notices: [] };
     });
   }
+
+  // ------------------------------------------------------------- revisions of published logs
+
+  app.put('/api/member/logs/:id/revision', {
+    config: { writesData: true },
+    schema: {
+      operationId: 'reviseLog', tags: ['writing'],
+      summary: 'Proposes a change to a published log, or replaces its open revision; the published text stays until an Archivist accepts it.',
+      security: SECURITY.memberWrite,
+      params: LogIdParams,
+      body: RevisionUpdateSchema,
+      response: { 200: MemberLogResultSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const { version, revisionVersion, ...content } = request.body;
+    const { changed, ...result } = service().revise(actorOf(request), request.params.id, version, revisionVersion, content);
+    audited(request, result.log, { revision: result.log.revision?.status ?? null, changed });
+    return result;
+  });
+
+  const REVISION_ACTIONS = [
+    { path: 'accept', operationId: 'acceptLogRevision', summary: 'Applies a published log\'s open revision (Archivists).' },
+    { path: 'request-changes', operationId: 'requestLogRevisionChanges', summary: 'Sends an open revision back to its author with a note (Archivists).' },
+    { path: 'reject', operationId: 'rejectLogRevision', summary: 'Rejects an open revision, with an optional note (Archivists).' },
+  ] as const;
+  for (const action of REVISION_ACTIONS) {
+    app.post(`/api/member/logs/:id/revision/${action.path}`, {
+      config: { writesData: true },
+      schema: {
+        operationId: action.operationId, tags: ['writing'], summary: action.summary,
+        security: SECURITY.memberWrite,
+        params: LogIdParams,
+        body: RevisionActionSchema,
+        response: { 200: MemberLogResultSchema, ...errorResponses },
+      },
+    }, async (request) => {
+      const { revisionVersion, note } = request.body;
+      const logs = service();
+      const actor = actorOf(request);
+      const log = action.path === 'accept' ? logs.acceptRevision(actor, request.params.id, revisionVersion)
+        : action.path === 'request-changes' ? logs.requestRevisionChanges(actor, request.params.id, revisionVersion, note ?? '')
+          : logs.rejectRevision(actor, request.params.id, revisionVersion, note ?? '');
+      audited(request, log, { revision: action.path, ...(action.path === 'accept' ? {} : { noted: Boolean(note?.trim()) }) });
+      return { log, notices: [] };
+    });
+  }
+
+  app.delete('/api/member/logs/:id/revision', {
+    config: { writesData: true },
+    schema: {
+      operationId: 'withdrawLogRevision', tags: ['writing'], summary: 'Withdraws the caller\'s own open revision of a published log.',
+      security: SECURITY.memberWrite,
+      params: LogIdParams,
+      querystring: RevisionWithdrawQuery,
+      response: { 200: MemberLogResultSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const log = service().withdrawRevision(actorOf(request), request.params.id, request.query.revisionVersion);
+    audited(request, log, { revision: 'withdrawn' });
+    return { log, notices: [] };
+  });
 
   app.delete('/api/member/logs/:id', {
     config: { writesData: true },

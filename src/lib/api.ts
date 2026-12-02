@@ -146,7 +146,24 @@ export interface MemberLog {
   createdAt: string;
   updatedAt: string;
   events: LogEventView[];
+  /** The open revision of a published log (#9), or null. */
+  revision: LogRevisionView | null;
   actions: string[];
+}
+
+/** A log's content as a revision proposes it. */
+export type LogContentView = Pick<MemberLog, 'title' | 'body' | 'startDate' | 'endDate' | 'significance' | 'eventType' | 'galaxy'
+  | 'region' | 'system' | 'planet' | 'coordinates' | 'planetIndex' | 'reportingTraveller' | 'mentionedTravellers'
+  | 'mentionedCivilizations' | 'links' | 'images'>;
+
+export interface LogRevisionView {
+  id: string;
+  status: 'submitted' | 'changes_requested';
+  version: number;
+  authorName: string;
+  content: LogContentView;
+  submittedAt: string;
+  updatedAt: string;
 }
 
 export interface MemberLogCounts {

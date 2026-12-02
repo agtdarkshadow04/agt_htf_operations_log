@@ -82,3 +82,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
     set at its first submission. The sheet import's Admin Notes become the first entry of a log's history.
   - **API:** `/api/member/logs` (list, counts, create, read, replace, delete) and its actions `submit`, `withdraw`,
     `publish`, `request-changes`, `reject` and `unpublish`.
+  - **Revisions of published logs:** **Propose a change** turns an edit of a published log into a revision; the
+    published text stays live, and in the CSV, until an Archivist accepts it. One open revision per log; the review
+    queue shows it side by side with the published log; accept (own revisions too), request changes with a note,
+    reject, or withdraw it. `PUT /api/member/logs/{id}/revision`, `POST …/revision/accept`, `…/request-changes`,
+    `…/reject` and `DELETE …/revision`.
