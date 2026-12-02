@@ -17,7 +17,7 @@ describe('log rules (#9): role × action × status', () => {
       submitted: ['edit', 'withdraw', 'delete'],
       changes_requested: ['edit', 'submit', 'delete'],
       rejected: ['edit', 'submit', 'delete'],
-      published: [],
+      published: ['revise'],
       unpublished: [],
     };
     for (const status of LOG_STATUSES) assert.deepEqual(allowedLogActions(author, log(status)), expected[status], status);
@@ -28,7 +28,7 @@ describe('log rules (#9): role × action × status', () => {
       draft: [],
       submitted: ['edit', 'publish', 'requestChanges', 'reject', 'delete'],
       changes_requested: ['edit', 'reject', 'delete'],
-      published: ['unpublish', 'delete'],
+      published: ['unpublish', 'delete', 'revise'],
       rejected: ['edit', 'delete'],
       unpublished: ['edit', 'publish', 'delete'],
     };
@@ -52,5 +52,36 @@ describe('log rules (#9): role × action × status', () => {
     assert.equal(canSetReportingTraveller(author), false);
     assert.equal(canSetReportingTraveller(archivist), true);
     assert.equal(canSetReportingTraveller(admin), true);
+  });
+});
+
+describe('revision rules (#9): one open revision per published log', () => {
+  const published = log('published');
+  const byAuthor = { status: 'submitted' as const, authorType: 'member' as const, authorId: 'a' };
+  const byArchivist = { status: 'submitted' as const, authorType: 'member' as const, authorId: 'c' };
+
+  it('lets the log\'s author propose, edit and withdraw their own revision, never review it', () => {
+    assert.deepEqual(allowedLogActions(author, published, byAuthor), ['revise', 'withdrawRevision']);
+    assert.deepEqual(allowedLogActions(author, published, { ...byAuthor, status: 'changes_requested' }), ['revise', 'withdrawRevision']);
+    assert.deepEqual(allowedLogActions(author, published, byArchivist), [], 'someone else\'s open revision blocks the author');
+    assert.deepEqual(allowedLogActions(author, published, { ...byArchivist, status: 'accepted' }), ['revise'], 'a closed revision does not');
+  });
+
+  it('lets Archivists and the Admin review an open revision, and accept their own', () => {
+    for (const viewer of [archivist, admin]) {
+      assert.deepEqual(allowedLogActions(viewer, published, byAuthor), ['unpublish', 'delete', 'revise', 'acceptRevision', 'requestRevisionChanges', 'rejectRevision']);
+      assert.deepEqual(allowedLogActions(viewer, published, { ...byAuthor, status: 'changes_requested' }), ['unpublish', 'delete', 'revise', 'rejectRevision']);
+    }
+    assert.deepEqual(allowedLogActions(archivist, published, byArchivist),
+      ['unpublish', 'delete', 'revise', 'withdrawRevision', 'acceptRevision', 'requestRevisionChanges', 'rejectRevision']);
+    assert.deepEqual(allowedLogActions(admin, published, { status: 'submitted', authorType: 'admin', authorId: null }),
+      ['unpublish', 'delete', 'revise', 'withdrawRevision', 'acceptRevision', 'requestRevisionChanges', 'rejectRevision']);
+  });
+
+  it('offers no revision on logs that are not published, nor to other Travellers', () => {
+    for (const status of LOG_STATUSES.filter((value) => value !== 'published')) {
+      assert.equal(allowedLogActions(archivist, log(status), byAuthor).some((action) => action.toLowerCase().includes('revis')), false, status);
+    }
+    assert.deepEqual(allowedLogActions(otherTraveller, published, null), []);
   });
 });

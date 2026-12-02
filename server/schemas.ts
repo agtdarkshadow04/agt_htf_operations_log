@@ -386,6 +386,26 @@ export const LogEventSchema = Type.Object({
   createdAt: Timestamp,
 });
 
+/** A log's content as stored: what a revision proposes (#9). */
+const LogContentSchema = Type.Object({
+  title: Type.String(), body: Type.String(), startDate: Type.String(), endDate: Type.String(), significance: Type.String(),
+  eventType: Type.String(), galaxy: Type.String(), region: Type.String(), system: Type.String(), planet: Type.String(),
+  coordinates: Type.String(), planetIndex: Nullable(Type.Integer()), reportingTraveller: Type.String(),
+  mentionedTravellers: Type.String(), mentionedCivilizations: Type.String(), links: Type.Array(Type.String()),
+  images: Type.Array(LogImageSchema),
+});
+
+/** A published log's open revision: the published text stays live until an Archivist accepts it. */
+export const RevisionSchema = Type.Object({
+  id: Uuid,
+  status: Type.Union([Type.Literal('submitted'), Type.Literal('changes_requested')]),
+  version: Type.Integer({ description: 'The revision\'s own version; its actions take it as `revisionVersion`.' }),
+  authorName: Type.String({ description: 'Who proposed it: a Traveller name or the Admin\'s username.' }),
+  content: LogContentSchema,
+  submittedAt: Timestamp,
+  updatedAt: Timestamp,
+});
+
 /** A log as its author, Archivists and the Admin see it. */
 export const MemberLogSchema = Type.Object({
   id: Uuid,
@@ -417,7 +437,8 @@ export const MemberLogSchema = Type.Object({
   createdAt: Timestamp,
   updatedAt: Timestamp,
   events: Type.Array(LogEventSchema, { description: 'The log\'s history, oldest first.' }),
-  actions: Type.Array(Type.String(), { description: 'What the caller may do now: edit, submit, withdraw, publish, requestChanges, reject, unpublish, delete.' }),
+  revision: Nullable(RevisionSchema),
+  actions: Type.Array(Type.String(), { description: 'What the caller may do now: edit, submit, withdraw, publish, requestChanges, reject, unpublish, delete, revise, withdrawRevision, acceptRevision, requestRevisionChanges, rejectRevision.' }),
 });
 
 export const MemberLogResultSchema = Type.Object({ log: MemberLogSchema, notices: Type.Array(FieldErrorSchema) });
@@ -431,3 +452,14 @@ export const MemberLogCountsSchema = Type.Object({
   changesRequested: Type.Integer({ description: 'The caller\'s logs whose reviewer asked for changes.' }),
   review: Nullable(Type.Integer({ description: 'Submitted logs waiting for review; null for Travellers.' })),
 });
+
+export const RevisionUpdateSchema = Type.Object({
+  version: Type.Integer({ minimum: 1, description: 'The published log\'s version.' }),
+  revisionVersion: Type.Optional(Type.Integer({ minimum: 1, description: 'The open revision\'s version; required while one is open.' })),
+  ...logContentFields,
+}, { additionalProperties: false });
+export const RevisionActionSchema = Type.Object({
+  revisionVersion: Type.Integer({ minimum: 1 }),
+  note: Type.Optional(Type.String({ maxLength: 5000, description: 'A note for the revision\'s author: required to request changes.' })),
+}, { additionalProperties: false });
+export const RevisionWithdrawQuery = Type.Object({ revisionVersion: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });

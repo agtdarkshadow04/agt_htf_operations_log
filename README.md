@@ -13,8 +13,8 @@ with a SQLite database serves the public pages and an admin dashboard.
 
 > **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (members, settings, logs,
 > the sheet import, backup & restore), the public feed and log pages with their links to the History App, the
-> published CSV, member accounts with optional AGT sign-in, writing and review, and deployment. Revisions of published
-> logs and the Admin's Logs tab arrive next; see the
+> published CSV, member accounts with optional AGT sign-in, writing and review with revisions of published logs, and
+> deployment. The Admin's Logs tab arrives next; see the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -431,7 +431,7 @@ logs waiting for review. The server sends no email, so these numbers are how you
 | Changes requested | Back with its author, with the Archivist's note |
 | Published | On the feed and in the published CSV |
 | Rejected | Not published; its author can revise and resubmit it |
-| Unpublished | Taken off the feed and the CSV; it can be published again |
+| Unpublished | Taken off the feed and the CSV; it can be published again (and edited directly meanwhile) |
 
 Every log keeps its **history** (who created, submitted, reviewed and published it, with the review notes), shown to its
 author and to Archivists, on My logs, the review queue and the log's page. Review notes are never public, and the
@@ -439,8 +439,16 @@ published CSV's Admin Notes column stays empty.
 
 A log's place in the published CSV is set when it is first submitted, and it keeps it when it is edited, unpublished
 and published again, as in the sheet. Every change is made at the log's current version: if someone else changed it
-meanwhile, you are asked to reload it instead of overwriting their change. Published logs are not edited in place yet:
-revisions, which keep the published text live until an Archivist accepts the change, arrive in a later version.
+meanwhile, you are asked to reload it instead of overwriting their change.
+
+**Revisions.** A published log is never edited in place. Its author or an Archivist chooses **Propose a change** (on My
+logs, or the review queue): the edited log becomes a **revision**, and the published text stays on the feed and in the
+CSV until an Archivist accepts it. A log has at most one open revision; editing it again replaces it. In the review
+queue a revision shows the changed fields side by side, the published value next to the proposed one, with removed and
+added lines marked. An Archivist can **Accept the revision** (their own too), which updates the published log in place
+and keeps its place in the CSV, **Request changes** with a note (the author edits the revision and it is submitted
+again; My logs counts it), or **Reject the revision**. The revision's author can **Withdraw the revision**. Unpublishing
+a log closes its open revision. Every step is in the log's history.
 
 ### The published CSV
 

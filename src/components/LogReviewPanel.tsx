@@ -49,7 +49,14 @@ export function LogReviewPanel({ id, translations: t, locale, offsetMinutes, onG
   return (
     <section className="log-review" aria-labelledby="log-review-title">
       <h2 id="log-review-title">{t.logStatus}</h2>
-      <p><span className={`status-pill status-${log.status}`}>{(t as Record<string, string>)[`status.${log.status}`] ?? log.status}</span></p>
+      <p className="log-badges">
+        <span className={`status-pill status-${log.status}`}>{(t as Record<string, string>)[`status.${log.status}`] ?? log.status}</span>
+        {log.revision && (
+          <span className={`status-pill status-${log.revision.status}`}>
+            {log.revision.status === 'submitted' ? t.revisionWaiting : t.revisionChangesRequested}
+          </span>
+        )}
+      </p>
       {problem && <p className="error-note" role="alert">{problem}</p>}
       <details>
         <summary>{t.history}</summary>

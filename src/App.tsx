@@ -48,6 +48,8 @@ function App() {
   const [pageMessage, setPageMessage] = useState('');
   /** The header badges (#9): logs waiting for the member, and for Archivists the review queue. */
   const [counts, setCounts] = useState<MemberLogCounts | null>(null);
+  /** Counts navigations, so following a link to the page already shown loads it afresh. */
+  const [visit, setVisit] = useState(0);
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnedToFeed = useRef(false);
   const translations = getTranslations(settings.locale);
@@ -86,6 +88,7 @@ function App() {
     setPageId(id || null);
     setPageMessage(message);
     setStatus('');
+    setVisit((current) => current + 1);
     window.scrollTo(0, 0);
   }, []);
   const openSignIn = useCallback(() => openPage('login'), [openPage]);
@@ -279,15 +282,15 @@ function App() {
           <p className="loading-note" role="status">{translations.loadingLogs}</p>
         ) : (page === 'write' || page === 'my-logs' || page === 'review') && member ? (
           page === 'write' ? (
-            <WritePage key={pageId ?? 'new'} id={pageId} member={member} translations={translations} locale={settings.locale}
+            <WritePage key={`${pageId ?? 'new'}-${visit}`} id={pageId} member={member} translations={translations} locale={settings.locale}
               offsetMinutes={offsetMinutes}
               onCreated={(id) => window.history.replaceState(null, '', pageHref('write', id))}
               onDone={(message) => { refreshCounts(); openPage('my-logs', undefined, message); }} />
           ) : page === 'my-logs' ? (
-            <MyLogsPage key="mine" translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+            <MyLogsPage key={`mine-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
               onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
           ) : (
-            <ReviewPage key="queue" translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+            <ReviewPage key={`queue-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
               onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
           )
         ) : page === 'login' || page === 'write' || page === 'my-logs' || page === 'review' ? (

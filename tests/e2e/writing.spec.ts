@@ -117,6 +117,31 @@ test('a Traveller writes and submits a log; an Archivist requests changes, then 
     await expect(panel).toContainText('Changes requested');
     await expectNoAxeViolations(review, 'a published log with its review panel');
 
+    // A revision (#9): the writer proposes a change; the published text stays live until the Archivist accepts it.
+    await page.getByRole('link', { name: /My logs/ }).click();
+    await mine.getByRole('link', { name: 'Propose a change' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Propose a change' })).toBeFocused();
+    await expect(page.getByText(/Your changes are a revision/)).toBeVisible();
+    await page.getByRole('textbox', { name: 'Text', exact: true }).fill('A log written in the browser test, revised.');
+    await page.getByRole('button', { name: 'Submit the revision' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Revision submitted for review.' })).toBeVisible();
+    await expect(mine).toContainText('Revision waiting for review');
+    const publicText = await (await page.request.get('/api/logs?limit=200')).json() as { items: { title: string; body: string }[] };
+    expect(publicText.items.find((item) => item.title === TITLE)?.body).toBe('A log written in the browser test.');
+
+    await review.getByRole('link', { name: /Review/ }).click();
+    const revision = review.getByRole('article').filter({ hasText: TITLE });
+    await expect(revision).toContainText('Revision by E2E Writer');
+    await expect(revision.locator('del')).toHaveText('A log written in the browser test.');
+    await expect(revision.locator('ins')).toHaveText('A log written in the browser test, revised.');
+    await expectNoAxeViolations(review, 'the review queue with a revision');
+    await expectNoScroll(review, 'the review queue with a revision');
+    await revision.getByRole('button', { name: 'Accept the revision' }).click();
+    await expect(review.getByRole('status').filter({ hasText: 'Revision accepted' })).toBeVisible();
+    await review.goto('/');
+    await review.getByRole('link', { name: TITLE }).click();
+    await expect(review.getByText('A log written in the browser test, revised.')).toBeVisible();
+
     // Clean up: the Archivist deletes it from its page, with a confirmation.
     await panel.getByRole('button', { name: 'Delete' }).click();
     await review.getByRole('alertdialog', { name: 'Delete this log?' }).getByRole('button', { name: 'Delete' }).click();

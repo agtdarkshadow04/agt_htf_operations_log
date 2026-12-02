@@ -55,3 +55,20 @@ export const transitionLog = (log: { id: string; version: number }, action: LogT
 
 export const deleteLog = (log: { id: string; version: number }) =>
   apiRequest<null>(`/api/member/logs/${encodeURIComponent(log.id)}?version=${log.version}`, { method: 'DELETE' });
+
+// ------------------------------------------------------------------ revisions of published logs (#9)
+
+export const reviseLog = (log: { id: string; version: number; revision: { version: number } | null }, content: Record<string, unknown>) =>
+  apiRequest<LogWriteResult>(`/api/member/logs/${encodeURIComponent(log.id)}/revision`, {
+    method: 'PUT', json: { version: log.version, ...(log.revision ? { revisionVersion: log.revision.version } : {}), ...content },
+  });
+
+export type RevisionAction = 'accept' | 'request-changes' | 'reject';
+
+export const reviewRevision = (log: { id: string; revision: { version: number } | null }, action: RevisionAction, note?: string) =>
+  apiRequest<LogWriteResult>(`/api/member/logs/${encodeURIComponent(log.id)}/revision/${action}`, {
+    method: 'POST', json: { revisionVersion: log.revision?.version ?? 0, ...(note === undefined ? {} : { note }) },
+  });
+
+export const withdrawRevision = (log: { id: string; revision: { version: number } | null }) =>
+  apiRequest<LogWriteResult>(`/api/member/logs/${encodeURIComponent(log.id)}/revision?revisionVersion=${log.revision?.version ?? 0}`, { method: 'DELETE' });

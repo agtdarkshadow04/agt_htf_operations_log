@@ -8,11 +8,27 @@ import { roleAtLeast } from './api';
 export const LOG_STATUSES = ['draft', 'submitted', 'changes_requested', 'published', 'rejected', 'unpublished'] as const;
 export type LogStatus = (typeof LOG_STATUSES)[number];
 
-export const LOG_ACTIONS = ['edit', 'submit', 'withdraw', 'publish', 'requestChanges', 'reject', 'unpublish', 'delete'] as const;
+export const LOG_ACTIONS = [
+  'edit', 'submit', 'withdraw', 'publish', 'requestChanges', 'reject', 'unpublish', 'delete',
+  // Revisions of a published log (#9).
+  'revise', 'withdrawRevision', 'acceptRevision', 'requestRevisionChanges', 'rejectRevision',
+] as const;
 export type LogActionName = (typeof LOG_ACTIONS)[number];
 
 /** Who is looking: a member with their role, or the installation Admin (who reviews like an Archivist). */
 export type LogViewer = { kind: 'member'; id: string; role: MemberRole } | { kind: 'admin' };
+
+/** A revision's status: open while `submitted` or `changes_requested`. */
+export type RevisionStatus = 'submitted' | 'changes_requested' | 'accepted' | 'rejected';
+
+/** The open revision of a published log, as far as the rules need it. */
+export interface RevisionRef { status: RevisionStatus; authorType: 'member' | 'admin'; authorId: string | null }
+
+const isOpen = (revision: RevisionRef | null | undefined): revision is RevisionRef =>
+  revision !== null && revision !== undefined && (revision.status === 'submitted' || revision.status === 'changes_requested');
+
+const isRevisionAuthor = (viewer: LogViewer, revision: RevisionRef) =>
+  (viewer.kind === 'admin' ? revision.authorType === 'admin' : revision.authorType === 'member' && revision.authorId === viewer.id);
 
 /** Statuses an author still works on: not yet published. */
 const AUTHOR_OPEN: readonly LogStatus[] = ['draft', 'submitted', 'changes_requested', 'rejected'];
@@ -31,9 +47,9 @@ export function canSeeLog(viewer: LogViewer, log: { status: LogStatus; authorId:
  *   requested or it was rejected;
  * - Archivists and the Admin edit it while it is reviewed or unpublished, publish it (their own logs too), request
  *   changes, reject, unpublish and delete it.
- * A published log is changed through a revision, never edited in place.
+ * A published log is changed through a revision, never edited in place: `revise` and the revision actions.
  */
-export function allowedLogActions(viewer: LogViewer, log: { status: LogStatus; authorId: string | null }): LogActionName[] {
+export function allowedLogActions(viewer: LogViewer, log: { status: LogStatus; authorId: string | null }, revision: RevisionRef | null = null): LogActionName[] {
   if (!canSeeLog(viewer, log)) return [];
   const author = isAuthor(viewer, log);
   const reviewer = isReviewer(viewer);
@@ -48,6 +64,15 @@ export function allowedLogActions(viewer: LogViewer, log: { status: LogStatus; a
   if (reviewer && (status === 'submitted' || status === 'changes_requested')) allowed.add('reject');
   if (reviewer && status === 'published') allowed.add('unpublish');
   if (reviewer && status !== 'draft') allowed.add('delete');
+  // A published log changes through one open revision at a time: its author and Archivists propose it; the author of
+  // the revision withdraws it; Archivists (their own revisions too) accept it, request changes or reject it.
+  if (status === 'published' && (author || reviewer)) {
+    const open = isOpen(revision) ? revision : null;
+    if (!open || isRevisionAuthor(viewer, open) || reviewer) allowed.add('revise');
+    if (open && isRevisionAuthor(viewer, open)) allowed.add('withdrawRevision');
+    if (open && reviewer && open.status === 'submitted') allowed.add('acceptRevision').add('requestRevisionChanges');
+    if (open && reviewer) allowed.add('rejectRevision');
+  }
   return LOG_ACTIONS.filter((action) => allowed.has(action));
 }
 

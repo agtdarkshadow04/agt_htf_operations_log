@@ -252,7 +252,8 @@ export function deleteLog(db: Db, id: string, version: number): boolean {
 // ---------------------------------------------------------------- log history (#9)
 
 export type LogAction = 'imported' | 'created' | 'submitted' | 'withdrawn' | 'changes_requested' | 'resubmitted'
-  | 'published' | 'rejected' | 'unpublished' | 'edited';
+  | 'published' | 'rejected' | 'unpublished' | 'edited' | 'revision_submitted' | 'revision_changes_requested'
+  | 'revision_accepted' | 'revision_rejected' | 'revision_withdrawn';
 
 export interface LogEvent {
   id: string;
@@ -330,27 +331,97 @@ export interface MemberLogPosition { at: string; id: string }
 export function listMemberLogs(db: Db, options: { scope: 'mine'; authorId: string } | { scope: 'queue' }, page: { limit: number; after: MemberLogPosition | null }):
   { items: MemberLogRecord[]; next: MemberLogPosition | null } {
   const mine = options.scope === 'mine';
-  const column = mine ? 'logs.updated_at' : 'logs.submitted_at';
-  const where = mine ? ['logs.author_id = ?'] : ["logs.status = 'submitted'"];
+  // The queue holds submitted logs and published logs with a submitted revision, each at the time it was submitted.
+  const column = mine ? 'logs.updated_at' : "CASE WHEN logs.status = 'submitted' THEN logs.submitted_at ELSE log_revisions.submitted_at END";
+  const join = mine ? '' : " LEFT JOIN log_revisions ON log_revisions.log_id = logs.id AND log_revisions.status = 'submitted'";
+  const where = mine ? ['logs.author_id = ?'] : ["(logs.status = 'submitted' OR log_revisions.id IS NOT NULL)"];
   const values: (string | number)[] = mine ? [options.authorId] : [];
   if (page.after) {
     where.push(mine ? `(${column} < ? OR (${column} = ? AND logs.id < ?))` : `(${column} > ? OR (${column} = ? AND logs.id > ?))`);
     values.push(page.after.at, page.after.at, page.after.id);
   }
   const order = mine ? `${column} DESC, logs.id DESC` : `${column} ASC, logs.id ASC`;
-  const rows = db.prepare(`${FULL_LOG_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...values, page.limit + 1) as FullLogRow[];
+  const rows = db.prepare(`SELECT logs.*, members.display_name AS author_name, ${column} AS list_at FROM logs
+    LEFT JOIN members ON members.id = logs.author_id${join} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`)
+    .all(...values, page.limit + 1) as (FullLogRow & { list_at: string })[];
   const items = rows.slice(0, page.limit).map((row) => toMemberLog(db, row));
-  const last = items.at(-1);
-  return { items, next: rows.length > page.limit && last ? { at: (mine ? last.updatedAt : last.submittedAt) ?? '', id: last.id } : null };
+  const lastRow = rows[Math.min(rows.length, page.limit) - 1];
+  return { items, next: rows.length > page.limit && lastRow ? { at: lastRow.list_at, id: lastRow.id } : null };
 }
 
-/** The header badges (#9): a member's logs waiting for them, and the review queue's size. */
+/** The header badges (#9): a member's logs and revisions waiting for them, and the review queue's size. */
 export function memberLogCounts(db: Db, memberId: string): { changesRequested: number; submitted: number } {
   const count = (sql: string, ...values: string[]) => (db.prepare(sql).get(...values) as { n: number }).n;
   return {
-    changesRequested: count("SELECT count(*) AS n FROM logs WHERE author_id = ? AND status = 'changes_requested'", memberId),
-    submitted: count("SELECT count(*) AS n FROM logs WHERE status = 'submitted'"),
+    changesRequested: count("SELECT count(*) AS n FROM logs WHERE author_id = ? AND status = 'changes_requested'", memberId)
+      + count("SELECT count(*) AS n FROM log_revisions WHERE author_id = ? AND status = 'changes_requested'", memberId),
+    submitted: count("SELECT count(*) AS n FROM logs WHERE status = 'submitted'")
+      + count("SELECT count(*) AS n FROM log_revisions WHERE status = 'submitted'"),
   };
+}
+
+// ---------------------------------------------------------------- revisions of published logs (#9)
+
+export interface RevisionRecord {
+  id: string;
+  logId: string;
+  authorType: 'member' | 'admin';
+  authorId: string | null;
+  authorName: string;
+  content: LogContent;
+  baseVersion: number;
+  status: 'submitted' | 'changes_requested' | 'accepted' | 'rejected';
+  version: number;
+  submittedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface RevisionRow {
+  id: string; log_id: string; author_type: 'member' | 'admin'; author_id: string | null; author_name: string; content: string;
+  base_version: number; status: RevisionRecord['status']; version: number; submitted_at: string; created_at: string; updated_at: string;
+}
+
+const toRevision = (row: RevisionRow): RevisionRecord => ({
+  id: row.id, logId: row.log_id, authorType: row.author_type, authorId: row.author_id, authorName: row.author_name,
+  content: JSON.parse(row.content) as LogContent, baseVersion: row.base_version, status: row.status, version: row.version,
+  submittedAt: row.submitted_at, createdAt: row.created_at, updatedAt: row.updated_at,
+});
+
+/** A log's open revision (submitted or changes requested), or null. */
+export function getOpenRevision(db: Db, logId: string): RevisionRecord | null {
+  const row = db.prepare("SELECT * FROM log_revisions WHERE log_id = ? AND status IN ('submitted', 'changes_requested')").get(logId) as RevisionRow | undefined;
+  return row ? toRevision(row) : null;
+}
+
+export function insertRevision(db: Db, input: { logId: string; authorType: 'member' | 'admin'; authorId: string | null; authorName: string; content: LogContent; baseVersion: number }): void {
+  assertDataWrite('insertRevision()');
+  const at = now();
+  db.prepare(`INSERT INTO log_revisions (id, log_id, author_type, author_id, author_name, content, base_version, status, version,
+    submitted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'submitted', 1, ?, ?, ?)`)
+    .run(randomUUID(), input.logId, input.authorType, input.authorId, input.authorName, JSON.stringify(input.content), input.baseVersion, at, at, at);
+}
+
+/** Replaces an open revision's content at `version`; it is submitted again. False when it changed meanwhile. */
+export function updateRevisionContent(db: Db, id: string, version: number, content: LogContent, baseVersion: number): boolean {
+  assertDataWrite('updateRevisionContent()');
+  const at = now();
+  return db.prepare(`UPDATE log_revisions SET content = ?, base_version = ?, status = 'submitted', submitted_at = CASE WHEN status = 'submitted' THEN submitted_at ELSE ? END,
+    version = version + 1, updated_at = ? WHERE id = ? AND version = ? AND status IN ('submitted', 'changes_requested')`)
+    .run(JSON.stringify(content), baseVersion, at, at, id, version).changes > 0;
+}
+
+/** Changes a revision's status at `version`; false when it changed meanwhile. */
+export function updateRevisionStatus(db: Db, id: string, version: number, status: RevisionRecord['status']): boolean {
+  assertDataWrite('updateRevisionStatus()');
+  return db.prepare('UPDATE log_revisions SET status = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?')
+    .run(status, now(), id, version).changes > 0;
+}
+
+/** Removes a withdrawn revision at `version`; false when it changed meanwhile. */
+export function deleteRevision(db: Db, id: string, version: number): boolean {
+  assertDataWrite('deleteRevision()');
+  return db.prepare('DELETE FROM log_revisions WHERE id = ? AND version = ?').run(id, version).changes > 0;
 }
 
 function toApiLog(db: Db, row: LogRow): ApiLog {
