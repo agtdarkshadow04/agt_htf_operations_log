@@ -75,6 +75,7 @@ export const ApiLogSchema = Type.Object({
   system: Type.String(),
   planet: Type.String(),
   coordinates: Type.String({ description: 'Galactic coordinates XXXX:XXXX:XXXX:XXXX, or empty.' }),
+  planetIndex: Nullable(Type.Integer({ minimum: 0, maximum: 15, description: 'The planet\'s index in its system (0–15), the first digit of the portal code (#17); null when not given.' })),
   reportingTraveller: Type.String(),
   mentionedTravellers: Type.Array(Type.String()),
   mentionedCivilizations: Type.Array(Type.String()),

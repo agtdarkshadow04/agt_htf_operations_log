@@ -17,7 +17,7 @@ async function server() {
 
 const PUBLIC_FIELDS = [
   'body', 'coordinates', 'endDate', 'eventType', 'galaxy', 'id', 'images', 'links', 'mentionedCivilizations',
-  'mentionedTravellers', 'planet', 'publishedAt', 'region', 'reportingTraveller', 'significance', 'startDate', 'system', 'title',
+  'mentionedTravellers', 'planet', 'planetIndex', 'publishedAt', 'region', 'reportingTraveller', 'significance', 'startDate', 'system', 'title',
 ];
 
 describe('storing logs', () => {
@@ -58,6 +58,7 @@ describe('GET /api/logs/{id}', () => {
     const log = response.json() as Record<string, unknown>;
     assert.deepEqual(Object.keys(log).sort(), PUBLIC_FIELDS);
     assert.equal(log.title, 'HTF Alba Research Academy');
+    assert.equal(log.planetIndex, 3, 'the portal code\'s first digit is public (#17)');
     assert.deepEqual(log.mentionedCivilizations, ['Hyades Travellers Foundation']);
     assert.deepEqual(log.links, ['https://example.com/a'], 'empty link positions are not shown');
     assert.deepEqual(log.images, [], 'an image row without a URL is not shown');

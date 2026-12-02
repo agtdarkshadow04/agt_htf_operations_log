@@ -394,6 +394,11 @@ on its own page, with an address you can share: `/?log=<id>`. It shows the full 
 and credits, the galactic coordinates, the travellers and civilizations it mentions, its links, and **Open in the AGT
 History App**.
 
+**Portal address.** A log with galactic coordinates shows where to travel in game: its portal address as No Man's Sky
+portal glyphs (the bundled NMS Glyphs Mono font) with the same 12-digit code as text beside them, for copying and for
+screen readers. The code comes from the coordinates and the log's planet index; without a planet index its first
+glyph is 0, and the page says so. The write form previews it as the coordinates are typed.
+
 **Search and filters.** Above the feed, **Search the logs** finds words in the titles, texts, places and names; the
 start of a word is enough (`acad` finds "Academy"), and every word must match. **Filters** narrow the feed by event type,
 significance, galaxy, region, system (ignoring case), a traveller who reported or is mentioned in the log, a
