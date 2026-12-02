@@ -18,6 +18,9 @@ writeFileSync(path.join(dir, 'config.yaml'), [
   'storage:',
   `  dataDir: ${path.join(dir, 'data')}`,
   // Generous limits: the suite signs in more often than a person would.
+  // Image uploads (#10) need the public address the CSV links them with.
+  'site:',
+  `  publicUrl: http://127.0.0.1:${E2E_PORT}`,
   'rateLimits:',
   '  login: { max: 1000 }',
   '  setup: { max: 1000 }',

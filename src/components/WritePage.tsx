@@ -6,7 +6,8 @@ import { ApiError } from '../lib/client';
 import type { FieldError } from '../lib/errors';
 import { errorText, fieldErrorText } from '../lib/errors';
 import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, splitNames } from '../lib/logFields';
-import { createLog, getMemberLog, reviseLog, transitionLog, updateLog } from '../lib/memberApi';
+import { createLog, getMemberLog, reviseLog, transitionLog, updateLog, uploadImage } from '../lib/memberApi';
+import { UPLOAD_ACCEPT, UPLOAD_TYPES, parseUploadUrl } from '../lib/uploads';
 import { LOG_LIMITS, validateLogInput } from '../lib/validation';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
@@ -75,6 +76,8 @@ interface WritePageProps {
   translations: Translations;
   locale: string;
   offsetMinutes: number;
+  /** Image uploads (#10): offered while `site.publicUrl` is set, up to `maxImageBytes`. */
+  uploads: { enabled: boolean; maxImageBytes: number };
   /** The new log's ID after its first save, for the address bar. */
   onCreated: (id: string) => void;
   /** After a submission: back to My logs with a status message. */
@@ -85,7 +88,7 @@ interface WritePageProps {
  * `?page=write` (#9, docs/PLAN.md §6.1 item 3): one form with a live preview of the log card and a character counter.
  * A draft is saved on the server as the author types; a log under review is saved with **Save changes**.
  */
-export function WritePage({ id, member, translations: t, locale, offsetMinutes, onCreated, onDone }: WritePageProps) {
+export function WritePage({ id, member, translations: t, locale, offsetMinutes, uploads, onCreated, onDone }: WritePageProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [log, setLog] = useState<MemberLog | null>(null);
   const [form, setForm] = useState<FormState>(() => emptyForm(member));
@@ -96,6 +99,7 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
   const [message, setMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const saving = useRef(false);
   const reviewer = roleAtLeast(member.role, 'Archivist');
@@ -180,6 +184,29 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     setDirty(true);
     setMessage('');
   };
+
+  /** Uploads a file into an image slot (#10): checked here first with the server's limits (FE-6), then stored. */
+  async function uploadInto(index: number, file: File) {
+    // Upload problems show under the file input, apart from the server's checks of the image's address.
+    const field = `upload.${index}`;
+    const fail = (error: unknown) => setFields((current) => ({ ...current, [field]: errorText(error, t) }));
+    setFields((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== field)));
+    if (!(Object.values(UPLOAD_TYPES) as string[]).includes(file.type)) { fail(new ApiError(400, '', 'unsupported_image')); return; }
+    if (file.size > uploads.maxImageBytes) { fail(new ApiError(413, '', 'file_too_large', undefined, { maxBytes: uploads.maxImageBytes })); return; }
+    setUploading(index);
+    setMessage(t.uploadingImage);
+    try {
+      const uploaded = await uploadImage(file);
+      setForm((current) => ({ ...current, images: current.images.map((image, at) => (at === index ? { ...image, url: uploaded.url } : image)) }));
+      setDirty(true);
+      setMessage(t.imageUploaded);
+    } catch (error) {
+      setMessage('');
+      fail(error);
+    } finally {
+      setUploading(null);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -306,16 +333,45 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
             </fieldset>
             <fieldset className="write-group">
               <legend>{t.fieldImages}</legend>
-              <p className="field-help">{t.imagesHelp}</p>
+              <p className="field-help">
+                {uploads.enabled ? formatTranslation(t.imagesHelpUploads, { size: `${Math.round((uploads.maxImageBytes / 1048576) * 10) / 10} MB` }) : t.imagesHelp}
+              </p>
               {form.images.map((image, index) => {
                 const set = (key: 'url' | 'caption' | 'credit', value: string) =>
                   change({ images: form.images.map((current, at) => (at === index ? { ...current, [key]: value } : current)) });
                 const name = formatTranslation(t.fieldImage, { number: index + 1 });
                 return (
                   <div key={index} className="write-image">
-                    <Field label={`${name} · ${t.fieldImageUrl}`} error={fields[`images.${index}.url`]}>
-                      <input type="url" value={image.url} maxLength={LOG_LIMITS.link} onChange={(change_) => set('url', change_.target.value)} />
-                    </Field>
+                    {parseUploadUrl(image.url) ? (
+                      <div className="write-upload">
+                        <img src={image.url} alt={image.caption || `${name} · ${t.uploadedImage}`} loading="lazy" />
+                        <div>
+                          <p>{name} · {t.uploadedImage}</p>
+                          <button className="button button-secondary" type="button" onClick={() => set('url', '')}>
+                            {t.removeImage}<span className="sr-only"> ({name})</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <Field label={`${name} · ${t.fieldImageUrl}`} error={fields[`images.${index}.url`]}>
+                          <input type="url" value={image.url} maxLength={LOG_LIMITS.link} onChange={(change_) => set('url', change_.target.value)} />
+                        </Field>
+                        {uploads.enabled && (
+                          <Field label={`${name} · ${t.fieldImageUpload}`} error={fields[`upload.${index}`]}>
+                            <input type="file" accept={UPLOAD_ACCEPT} disabled={uploading !== null}
+                              onChange={(change_) => {
+                                const file = change_.target.files?.[0];
+                                change_.target.value = '';
+                                if (file) void uploadInto(index, file);
+                              }} />
+                          </Field>
+                        )}
+                      </>
+                    )}
+                    {parseUploadUrl(image.url) && fields[`images.${index}.url`] && (
+                      <p className="field-error" role="alert">{fields[`images.${index}.url`]}</p>
+                    )}
                     <div className="write-row">
                       <Field label={`${name} · ${t.fieldCaption}`} error={fields[`images.${index}.caption`]}>
                         <input value={image.caption} maxLength={LOG_LIMITS.caption} onChange={(change_) => set('caption', change_.target.value)} />

@@ -51,6 +51,10 @@
   # adminUploads:
     # max: 120
     # windowMinutes: 15
+  # Image uploads by members, per member address.
+  # memberUploads:
+    # max: 60
+    # windowMinutes: 15
 
 # AGT sign-in: members sign in with their AGT account through AGT IAM
 # (README: AGT sign-in). Off by default; while it is off the server makes no
@@ -92,6 +96,14 @@
   # maintainerUrl: https://www.nms-htf.com/about/divisions/internal-records
   # The main HTF website, linked from the footer.
   # htfUrl: https://www.nms-htf.com
+  # Config file only: the app's public address, e.g. https://logs.nms-htf.com.
+  # The published CSV links uploaded images with it, so members can upload
+  # images only while it is set.
+  # publicUrl: https://logs.example.org
+
+# uploads:
+  # Largest image a member can upload, in bytes; at most 10485760 (10 MB).
+  # maxImageBytes: 10485760
 
 # backup:
   # Limits for backup restore uploads.

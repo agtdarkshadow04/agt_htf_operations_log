@@ -6,6 +6,7 @@ import { Value } from '@sinclair/typebox/value';
 import { parseDocument } from 'yaml';
 import { MEMBER_ROLES } from '../src/lib/api';
 import type { MemberRole } from '../src/lib/api';
+import { MAX_IMAGE_BYTES } from '../src/lib/uploads';
 const HttpUrl = Type.String({ pattern: '^https?://', maxLength: 2000 });
 const PositiveInt = (maximum: number) => Type.Integer({ minimum: 1, maximum });
 /** The footer's "Maintained by" name; empty hides the credit. */
@@ -50,6 +51,7 @@ export const ConfigFileSchema = Type.Object({
     login: Type.Optional(RateLimit),
     setup: Type.Optional(RateLimit),
     adminUploads: Type.Optional(RateLimit),
+    memberUploads: Type.Optional(RateLimit),
   }, { additionalProperties: false })),
   site: Type.Optional(Type.Object({
     title: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
@@ -58,6 +60,10 @@ export const ConfigFileSchema = Type.Object({
     maintainerName: Type.Optional(MaintainerName),
     maintainerUrl: Type.Optional(HttpUrl),
     htfUrl: Type.Optional(HttpUrl),
+    publicUrl: Type.Optional(HttpUrl),
+  }, { additionalProperties: false })),
+  uploads: Type.Optional(Type.Object({
+    maxImageBytes: Type.Optional(Type.Integer({ minimum: 1024, maximum: MAX_IMAGE_BYTES })),
   }, { additionalProperties: false })),
   backup: Type.Optional(Type.Object({
     maxZipBytes: Type.Optional(Type.Integer({ minimum: 1024, maximum: 2 * 1024 ** 3 })),
@@ -96,6 +102,7 @@ export const EDITABLE_SETTINGS = {
   'site.maintainerName': { schema: MaintainerName, default: 'HTF Internal Records Division', description: 'Who maintains the archive, shown in the footer as "Maintained by …"; empty hides it.' },
   'site.htfUrl': { schema: HttpUrl, default: 'https://www.nms-htf.com', description: 'The main HTF website, linked from the footer.' },
   'site.maintainerUrl': { schema: HttpUrl, default: 'https://www.nms-htf.com/about/divisions/internal-records', description: "Link of the footer's maintainer credit." },
+  'uploads.maxImageBytes': { schema: Type.Integer({ minimum: 1024, maximum: MAX_IMAGE_BYTES }), default: MAX_IMAGE_BYTES, description: 'Largest image a member can upload, in bytes (at most 10 MB).' },
   'backup.maxZipBytes': { schema: Type.Integer({ minimum: 1024, maximum: 2 * 1024 ** 3 }), default: 200 * 1024 ** 2, description: 'Maximum size of a backup ZIP upload in bytes.' },
   'backup.maxUncompressedBytes': { schema: Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 }), default: 1024 ** 3, description: 'Maximum total uncompressed size of a backup ZIP in bytes.' },
   'backup.maxEntries': { schema: Type.Integer({ minimum: 1, maximum: 100_000 }), default: 10_000, description: 'Maximum number of entries in a backup ZIP.' },
@@ -127,7 +134,12 @@ export interface ResolvedConfig {
   logDatabaseFile: string;
   sessionTtlHours: number;
   secureCookie: boolean | 'auto';
-  rateLimits: Record<'login' | 'setup' | 'adminUploads', { max: number; windowMinutes: number }>;
+  rateLimits: Record<'login' | 'setup' | 'adminUploads' | 'memberUploads', { max: number; windowMinutes: number }>;
+  /**
+   * `site.publicUrl` (config file only): the app's public address without a trailing slash, for the absolute links of
+   * uploaded images in the published CSV. Members can upload images only while it is set (#10).
+   */
+  publicUrl: string | null;
   /** AGT sign-in (IAM-1); `iam.enabled` is a dashboard setting. */
   iam: {
     baseUrl: string | null;
@@ -159,6 +171,21 @@ export function checkIamBaseUrl(value: string): string {
     throw new ConfigError('Invalid config.yaml: iam.baseUrl must not contain credentials, a query or a fragment.');
   }
   return value;
+}
+
+/** `site.publicUrl` (CFG-3): an absolute `http(s)://` address without credentials, query or fragment; no trailing slash. */
+export function checkPublicUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError('Invalid config.yaml: site.publicUrl is not a URL.');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ConfigError('Invalid config.yaml: site.publicUrl must use https:// or http://.');
+  if (url.username || url.password || url.search || url.hash || value.includes('?') || value.includes('#')) {
+    throw new ConfigError('Invalid config.yaml: site.publicUrl must not contain credentials, a query or a fragment.');
+  }
+  return url.href.replace(/\/+$/, '');
 }
 
 export class ConfigError extends Error {}
@@ -232,7 +259,9 @@ export function resolveConfig(
       login: rate(file.rateLimits?.login, 10, 15),
       setup: rate(file.rateLimits?.setup, 10, 15),
       adminUploads: rate(file.rateLimits?.adminUploads, 120, 15),
+      memberUploads: rate(file.rateLimits?.memberUploads, 60, 15),
     },
+    publicUrl: file.site?.publicUrl === undefined ? null : checkPublicUrl(file.site.publicUrl),
     iam: {
       baseUrl: file.iam?.baseUrl === undefined ? null : checkIamBaseUrl(file.iam.baseUrl),
       appId: file.iam?.appId ?? null,

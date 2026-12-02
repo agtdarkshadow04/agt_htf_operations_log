@@ -9,6 +9,7 @@ import type { FieldError } from './errors';
 import {
   DEFAULT_GALAXY, canonicalGalaxy, isEventType, isGalacticCoordinates, isIsoDate, isSignificance, splitNames,
 } from './logFields';
+import { parseUploadUrl } from './uploads';
 
 export type { FieldError } from './errors';
 
@@ -235,7 +236,8 @@ export function validateLogInput(raw: Record<string, unknown>, options: { draft?
   });
   if (input.images.length > LOG_LIMITS.images) fail('images', 'too_many', { max: LOG_LIMITS.images });
   input.images.forEach((image, index) => {
-    if (image.url && (codePoints(image.url) > LOG_LIMITS.link || !safeHttpUrl(image.url))) fail(`images.${index}.url`, 'invalid_url');
+    // An image is a web address, or an upload on this app (`/uploads/<id>.<ext>`, #10; the server checks it exists).
+    if (image.url && (codePoints(image.url) > LOG_LIMITS.link || !(safeHttpUrl(image.url) || parseUploadUrl(image.url)))) fail(`images.${index}.url`, 'invalid_url');
     for (const key of ['caption', 'credit'] as const) {
       if (codePoints(image[key]) > LOG_LIMITS.caption) fail(`images.${index}.${key}`, 'too_long', { max: LOG_LIMITS.caption });
       noFormula(`images.${index}.${key}`, image[key]);

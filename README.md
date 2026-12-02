@@ -14,7 +14,7 @@ with a SQLite database serves the public pages and an admin dashboard.
 > **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (members, settings, logs,
 > the sheet import, backup & restore), the public feed and log pages with their links to the History App, the
 > published CSV, member accounts with optional AGT sign-in, writing and review with revisions of published logs, and
-> deployment, with the Admin's Operations logs tab. Images uploaded with a log come next; see the
+> deployment, with the Admin's Operations logs tab and image uploads. See the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -265,6 +265,8 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `rateLimits.login` | `max: 10`, `windowMinutes: 15` | Sign-in and password-change attempts per client; the Admin's sign-in, the member sign-in, AGT sign-in and each password change count separately. |
 | `rateLimits.setup` | `max: 10`, `windowMinutes: 15` | First-run setup attempts per client. |
 | `rateLimits.adminUploads` | `max: 120`, `windowMinutes: 15` | Admin uploads per client: sheet imports (previews included). |
+| `rateLimits.memberUploads` | `max: 60`, `windowMinutes: 15` | Image uploads per client by members. |
+| `site.publicUrl` | none | The app's public address, for example `https://logs.nms-htf.com`. The published CSV links uploaded images with it; members can upload images only while it is set. See [Images](#images). |
 | `iam.baseUrl` | none | AGT IAM's address: `https://`, or `http://` only to a loopback host; no credentials, query or fragment. |
 | `iam.appId` | none | The App ID registered for this app in AGT IAM. |
 | `iam.timeoutSeconds` | `10` | How long to wait for AGT IAM's answer (1–60). |
@@ -282,6 +284,7 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `site.maintainerUrl` | `https://www.nms-htf.com/about/divisions/internal-records` | Link of the maintainer credit. |
 | `site.htfUrl` | `https://www.nms-htf.com` | The main HTF website, linked from the footer. |
 | `iam.enabled` | `false` | [AGT sign-in](#agt-sign-in). Turning it off signs every AGT member out. |
+| `uploads.maxImageBytes` | `10485760` | Largest image a member can upload (1024–10485760, 10 MB). |
 | `backup.maxZipBytes` | `209715200` | Maximum backup ZIP upload (200 MB). |
 | `backup.maxUncompressedBytes` | `1073741824` | Maximum total uncompressed ZIP size (zip-bomb protection). |
 | `backup.maxEntries` | `10000` | Maximum number of ZIP entries. |
@@ -402,7 +405,7 @@ A log has the fields of the Google Form, with these rules (shared by the server 
 | Event type | Political, Base, AGT Event, Anniversary, Community Event, Expedition, Lore, Org Notice, Knowledge, Exploration, Artistic, Natural Wonder, Heritage, Military or Embassy |
 | Galaxy | One of the 256 No Man's Sky galaxies (default Hyades), spelled as the AGT History App spells it |
 | Galactic coordinates | Optional, `XXXX:XXXX:XXXX:XXXX` in hexadecimal |
-| Links, images | Up to 5 links and 3 images, absolute `http:` or `https:` URLs; an image has an optional caption and credit |
+| Links, images | Up to 5 links and 3 images; a link is an absolute `http:` or `https:` URL, an image an uploaded file or such a URL, with an optional caption and credit |
 | Names | Reporting traveller (required), mentioned travellers and civilizations (comma-separated) |
 
 Titles, names, captions and credits may not start with `=`, so the published CSV never carries a spreadsheet formula.
@@ -455,6 +458,25 @@ and keeps its place in the CSV, **Request changes** with a note (the author edit
 again; My logs counts it), or **Reject the revision**. The revision's author can **Withdraw the revision**. Unpublishing
 a log closes its open revision. Every step is in the log's history.
 
+### Images
+
+A log has up to three images, each with an optional caption and credit. An image is either a web address (most are on
+the No Man's Sky wiki) or a file uploaded in the write form: **Upload a file** under the image takes a PNG, JPEG, WebP
+or GIF of at most `uploads.maxImageBytes` (10 MB). The server decides the type from the file's bytes, never from its
+name, refuses anything else (SVG included), and stores it as `uploads/<id>.<ext>` in the data directory under a name it
+makes itself. **Remove the image** takes it off the log.
+
+Uploads are on only while `site.publicUrl` is set in `config.yaml`, because the published CSV links them by an
+absolute address: `<site.publicUrl>/uploads/<id>.<ext>`.
+
+An uploaded image is public once a published log shows it. Until then (a draft, a log in review, an unpublished log,
+or an open revision) only the member who uploaded it, the log's author, Archivists (except on drafts) and the Admin can
+see it; anyone else gets `404`. Images are served with their detected type, `Content-Disposition: inline` and
+`X-Content-Type-Options: nosniff`.
+
+An upload no log uses (removed from a log, on a deleted log, or never put on one) is deleted by a daily clean-up, a day
+after it was uploaded at the earliest. Uploads are in every backup and come back with a restore.
+
 ### The published CSV
 
 `/api/published-logs.csv` (linked in the footer as **Published logs (CSV)**) is every published log in exactly the
@@ -504,7 +526,7 @@ read in memory and discarded: never stored on the server.
 **Backup & restore → Download backup** produces `agt-htf-operations-log-backup-<timestamp>.zip` containing:
 
 - `database.sqlite`: a consistent snapshot made with SQLite's online backup (admin sessions are removed),
-- `uploads/`: uploaded files (none yet: log images arrive with [#10](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/10)),
+- `uploads/`: the uploaded images,
 - `config.yaml`: the current file exactly as mounted,
 - `manifest.json`: the backup format and its version, the app version, the database schema version, the creation time, and the size and SHA-256 checksum of every other file.
 
@@ -518,7 +540,7 @@ Upload a backup under **Backup & restore → Restore** and review the preview. B
 
 While the restore runs, every API request gets `503` "Maintenance in progress" and the pages show a notice that retries automatically; `GET /api/health` answers `{ "status": "maintenance" }`, so Docker does not restart the container. The restore first waits up to 30 seconds for requests already in progress; if one is still running then, it is cancelled with "The server is busy. Try again." and nothing changes.
 
-Restoring replaces the database, uploads and dashboard settings, **including the admin account and the members**, and signs everyone out, members included. An automatic backup of the current state is saved first to `backups/pre-restore-backup-<timestamp>.zip` in the data directory (`/app/data` with Docker, `/var/lib/agt-htf-operations-log` for a local installation) and kept. The new database and uploads are then put in place, the current ones are set aside as `<name>.restore-old-<timestamp>`, and the restored data is migrated and checked (integrity, references, schema version, and tables) before it is committed. If any of that fails, the set-aside files are put back and the restore reports "The restore failed and was rolled back. Nothing was changed."; your session stays valid. After a successful restore the set-aside files are deleted; any that cannot be deleted are listed in the result and the server log, for you to delete by hand (see [Troubleshooting](#leftover-restore-old-files)).
+Restoring replaces the database, uploads and dashboard settings, **including the admin account and the members**, and signs everyone out, members included. An automatic backup of the current state is saved first to `backups/pre-restore-backup-<timestamp>.zip` in the data directory (`/app/data` with Docker, `/var/lib/agt-htf-operations-log` for a local installation) and kept. The new database and uploads are then put in place, the current ones are set aside as `<name>.restore-old-<timestamp>`, and the restored data is migrated and checked (integrity, references, schema version, tables, and a file for every upload) before it is committed. A backup that lacks an upload its database records, or whose file differs from the recorded size and SHA-256, is refused; upload files no record names are dropped and listed. If any of that fails, the set-aside files are put back and the restore reports "The restore failed and was rolled back. Nothing was changed."; your session stays valid. After a successful restore the set-aside files are deleted; any that cannot be deleted are listed in the result and the server log, for you to delete by hand (see [Troubleshooting](#leftover-restore-old-files)).
 
 If even the rollback fails, the app stays in maintenance instead of serving data it cannot trust: see [A restore failed and the app stays in maintenance](#a-restore-failed-and-the-app-stays-in-maintenance). Dashboard settings in the backup for keys that `config.yaml` now defines are ignored and listed in the report. The server log and audit log are not changed by a restore, and the restore is recorded in the audit log.
 
@@ -560,6 +582,7 @@ Logs are **not** part of backups, and a restore leaves both logs untouched; the 
 ## Content safety
 
 - **Log text** is plain text, shown as written; HTML-like text is never rendered as elements.
+- **Uploaded images** are PNG, JPEG, WebP or GIF only, detected from their bytes (never SVG), served with their detected type, `inline` and `nosniff`; see [Images](#images).
 - **External images:** logs show images by URL (most of them on the No Man's Sky wiki). The **visitor's browser loads them directly** from the image host, which can therefore see visitors' IP addresses; they are requested lazily and without a referrer, and an image that fails to load is replaced by a short note, so it never breaks the page. The server never fetches, proxies or caches them, and they are not in backups.
 - **Content-Security-Policy:** every response carries a CSP that allows scripts only from the app itself (`script-src 'self'`; `object-src 'none'`; `frame-ancestors 'none'`). Images may come from anywhere, for the external images above.
 - **Links** from the settings are shown only when they are absolute `http:` or `https:` URLs, and open in a new tab with `rel="noopener noreferrer"`.

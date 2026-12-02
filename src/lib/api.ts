@@ -14,6 +14,8 @@ export interface PublicSettings {
   htfUrl: string;
   /** AGT sign-in (IAM-1): `signIn` while it is on and configured. */
   iam: { signIn: boolean };
+  /** Image uploads (#10): `enabled` while `site.publicUrl` is set. */
+  uploads: { enabled: boolean; maxImageBytes: number };
 }
 
 // ------------------------------------------------------------------ members (spec §9.4, #6)

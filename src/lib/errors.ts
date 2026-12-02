@@ -16,6 +16,8 @@ export const ERROR_CODES = [
   'forbidden', 'managed_by_iam', 'iam_disabled', 'iam_unavailable', 'iam_bad_gateway', 'iam_timeout', 'app_access_denied',
   // App-specific.
   'unexpected_file',
+  // Image uploads (#10, SEC-9).
+  'unsupported_image', 'uploads_disabled',
 ] as const;
 
 /** App-specific error codes that only the admin dashboard can get; their strings live in `src/admin/i18n.ts`. */
@@ -31,6 +33,8 @@ export const FIELD_CODES = [
   'email_not_allowed',
   // Revisions (#9): a revision that changes nothing.
   'unchanged',
+  // Image uploads (#10): an image pointing at an upload that is missing or not the author's.
+  'invalid_upload',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number] | (typeof ADMIN_ERROR_CODES)[number];

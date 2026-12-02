@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AdminMember, ApiLog, ApiLogImage, AuthSource, MemberRole, MemberSession } from '../src/lib/api';
 import { normalizeName, splitNames } from '../src/lib/logFields';
+import { parseUploadUrl } from '../src/lib/uploads';
+import type { UploadExtension, UploadMimeType } from '../src/lib/uploads';
 import type { CsvLog } from '../src/lib/processedLogsCsv';
 import type { Db } from './db';
 import { assertDataWrite } from './dataWrite';
@@ -203,8 +205,8 @@ function writeLogChildren(db: Db, id: string, log: LogContent): void {
   db.prepare('DELETE FROM log_images WHERE log_id = ?').run(id);
   const insertLink = db.prepare('INSERT INTO log_links (log_id, position, url) VALUES (?, ?, ?)');
   log.links.forEach((url, index) => insertLink.run(id, index + 1, url));
-  const insertImage = db.prepare('INSERT INTO log_images (log_id, position, url, caption, credit) VALUES (?, ?, ?, ?, ?)');
-  log.images.forEach((image, index) => insertImage.run(id, index + 1, image.url, image.caption, image.credit));
+  const insertImage = db.prepare('INSERT INTO log_images (log_id, position, url, caption, credit, upload_id) VALUES (?, ?, ?, ?, ?, ?)');
+  log.images.forEach((image, index) => insertImage.run(id, index + 1, image.url, image.caption, image.credit, parseUploadUrl(image.url)?.id ?? null));
   writeLogIndexes(db, id, log);
 }
 
@@ -702,4 +704,102 @@ export function deleteMemberSessions(db: Db, memberId: string, except?: string):
 /** IAM-8: turning AGT sign-in off ends every AGT member's sessions. */
 export function deleteIamMemberSessions(db: Db): void {
   db.prepare("DELETE FROM member_sessions WHERE member_id IN (SELECT id FROM members WHERE auth_source = 'agt_iam')").run();
+}
+
+// ------------------------------------------------------------- uploads (#10)
+
+/** An uploaded image as stored (DATA-9): the file is `uploads/<id>.<extension>`. */
+export interface UploadRecord {
+  id: string;
+  ownerId: string | null;
+  mimeType: UploadMimeType;
+  extension: UploadExtension;
+  size: number;
+  sha256: string;
+  width: number;
+  height: number;
+  createdAt: string;
+}
+
+interface UploadRow {
+  id: string; owner_id: string | null; mime_type: UploadMimeType; extension: UploadExtension; size: number; sha256: string;
+  width: number; height: number; created_at: string;
+}
+
+const toUpload = (row: UploadRow): UploadRecord => ({
+  id: row.id, ownerId: row.owner_id, mimeType: row.mime_type, extension: row.extension, size: row.size, sha256: row.sha256,
+  width: row.width, height: row.height, createdAt: row.created_at,
+});
+
+export function insertUpload(db: Db, upload: Omit<UploadRecord, 'createdAt'>): UploadRecord {
+  assertDataWrite('insertUpload()');
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO uploads (id, owner_id, mime_type, extension, size, sha256, width, height, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(upload.id, upload.ownerId, upload.mimeType, upload.extension, upload.size, upload.sha256, upload.width, upload.height, now, now);
+  return { ...upload, createdAt: now };
+}
+
+export function getUpload(db: Db, id: string): UploadRecord | null {
+  const row = db.prepare('SELECT * FROM uploads WHERE id = ?').get(id) as UploadRow | undefined;
+  return row ? toUpload(row) : null;
+}
+
+/** Every stored upload, for the restore's checks. */
+export function listUploads(db: Db): UploadRecord[] {
+  return (db.prepare('SELECT * FROM uploads ORDER BY id').all() as UploadRow[]).map(toUpload);
+}
+
+/** The logs whose images show an upload: the published images, and the open revisions that carry it. */
+export function uploadUses(db: Db, id: string): { logs: { id: string; status: string; authorId: string | null }[]; revisions: { logId: string; authorId: string | null }[] } {
+  const logs = db.prepare(`SELECT DISTINCT logs.id, logs.status, logs.author_id AS authorId FROM log_images
+    JOIN logs ON logs.id = log_images.log_id WHERE log_images.upload_id = ?`).all(id) as { id: string; status: string; authorId: string | null }[];
+  const revisions = (db.prepare(`SELECT log_revisions.log_id AS logId, logs.author_id AS authorId, log_revisions.content FROM log_revisions
+    JOIN logs ON logs.id = log_revisions.log_id
+    WHERE log_revisions.status IN ('submitted', 'changes_requested') AND instr(log_revisions.content, ?) > 0`)
+    .all(`/uploads/${id}.`) as { logId: string; authorId: string | null; content: string }[])
+    .filter((row) => revisionUploadIds(row.content).has(id))
+    .map(({ logId, authorId }) => ({ logId, authorId }));
+  return { logs, revisions };
+}
+
+/** The uploads a log shows or its open revision carries: these may stay on it whoever edits it. */
+export function logUploadIds(db: Db, logId: string): Set<string> {
+  const ids = new Set((db.prepare('SELECT upload_id FROM log_images WHERE log_id = ? AND upload_id IS NOT NULL').all(logId) as { upload_id: string }[])
+    .map((row) => row.upload_id));
+  const open = db.prepare("SELECT content FROM log_revisions WHERE log_id = ? AND status IN ('submitted', 'changes_requested')").get(logId) as { content: string } | undefined;
+  if (open) for (const id of revisionUploadIds(open.content)) ids.add(id);
+  return ids;
+}
+
+function revisionUploadIds(content: string): Set<string> {
+  const ids = new Set<string>();
+  try {
+    const images = (JSON.parse(content) as { images?: { url?: unknown }[] }).images ?? [];
+    for (const image of images) {
+      const upload = typeof image.url === 'string' ? parseUploadUrl(image.url) : null;
+      if (upload) ids.add(upload.id);
+    }
+  } catch {
+    // Content is always written as JSON by the app; anything else carries no uploads.
+  }
+  return ids;
+}
+
+/** Uploads created before `before` that no log image and no open revision uses: the clean-up deletes them. */
+export function unusedUploads(db: Db, before: string): UploadRecord[] {
+  const inRevisions = new Set<string>();
+  for (const { content } of db.prepare("SELECT content FROM log_revisions WHERE status IN ('submitted', 'changes_requested')").all() as { content: string }[]) {
+    for (const id of revisionUploadIds(content)) inRevisions.add(id);
+  }
+  return (db.prepare(`SELECT * FROM uploads WHERE created_at < ?
+    AND NOT EXISTS (SELECT 1 FROM log_images WHERE log_images.upload_id = uploads.id) ORDER BY created_at, id`).all(before) as UploadRow[])
+    .map(toUpload)
+    .filter((upload) => !inRevisions.has(upload.id));
+}
+
+export function deleteUploads(db: Db, ids: string[]): void {
+  assertDataWrite('deleteUploads()');
+  const remove = db.prepare('DELETE FROM uploads WHERE id = ?');
+  for (const id of ids) remove.run(id);
 }

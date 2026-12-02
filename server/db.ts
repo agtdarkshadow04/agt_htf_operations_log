@@ -8,6 +8,7 @@ import sheetImport from './migrations/0003_sheet_import.sql';
 import members from './migrations/0004_members.sql';
 import writingReview from './migrations/0005_writing_review.sql';
 import revisions from './migrations/0006_revisions.sql';
+import uploads from './migrations/0007_uploads.sql';
 
 export type Db = SqliteDatabase;
 
@@ -21,13 +22,14 @@ export const MIGRATIONS: Migration[] = [
   { version: 4, name: '0004_members', sql: members },
   { version: 5, name: '0005_writing_review', sql: writingReview },
   { version: 6, name: '0006_revisions', sql: revisions },
+  { version: 7, name: '0007_uploads', sql: uploads },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 export const EXPECTED_TABLES = [
   'settings', 'admin', 'sessions', 'app_secrets', 'logs', 'log_links', 'log_images', 'log_names', 'logs_fts',
-  'members', 'member_sessions', 'log_events', 'log_revisions',
+  'members', 'member_sessions', 'log_events', 'log_revisions', 'uploads',
 ];
 
 export function schemaVersion(db: Db): number {

@@ -27,6 +27,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   maintainerUrl: 'https://www.nms-htf.com/about/divisions/internal-records',
   htfUrl: 'https://www.nms-htf.com',
   iam: { signIn: false },
+  uploads: { enabled: false, maxImageBytes: 10 * 1024 * 1024 },
 };
 
 /** Links from the settings are shown only as absolute http(s) URLs (SEC-13). */
@@ -283,7 +284,7 @@ function App() {
         ) : (page === 'write' || page === 'my-logs' || page === 'review') && member ? (
           page === 'write' ? (
             <WritePage key={`${pageId ?? 'new'}-${visit}`} id={pageId} member={member} translations={translations} locale={settings.locale}
-              offsetMinutes={offsetMinutes}
+              offsetMinutes={offsetMinutes} uploads={publicSettings.uploads}
               onCreated={(id) => window.history.replaceState(null, '', pageHref('write', id))}
               onDone={(message) => { refreshCounts(); openPage('my-logs', undefined, message); }} />
           ) : page === 'my-logs' ? (
