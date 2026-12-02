@@ -11,6 +11,7 @@ import type { AppContext } from './context';
 import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
 import { processedLogsCsv } from '../src/lib/processedLogsCsv';
+import { parseUploadUrl } from '../src/lib/uploads';
 import { getPublishedLog, listCsvLogs, listPublishedLogs } from './repository';
 import type { LogFeedPosition } from './repository';
 import { ApiLogSchema, LogListQuery, LogPageSchema, binaryResponse } from './schemas';
@@ -78,6 +79,12 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
   }, async (_request, reply) => {
     reply.header('Content-Type', 'text/csv; charset=utf-8');
     // A buffer is sent as is; the response schema only documents it.
-    return reply.send(Buffer.from(processedLogsCsv(listCsvLogs(context.db)), 'utf8') as unknown as string);
+    // An uploaded image's path becomes an absolute link on `site.publicUrl` (#10), as the History App needs.
+    const publicUrl = context.config.publicUrl;
+    const logs = listCsvLogs(context.db).map((log) => ({
+      ...log,
+      images: log.images.map((image) => (publicUrl && parseUploadUrl(image.url) ? { ...image, url: `${publicUrl}${image.url}` } : image)),
+    }));
+    return reply.send(Buffer.from(processedLogsCsv(logs), 'utf8') as unknown as string);
   });
 }

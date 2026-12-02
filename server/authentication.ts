@@ -24,13 +24,15 @@ declare module 'fastify' {
 /** Member routes that need only the CSRF header: the sign-ins (MEM-6, IAM-6). */
 const MEMBER_SIGN_IN_ROUTES = new Set(['/api/member/login', '/api/member/iam/login']);
 
-export type AuthMode = 'none' | 'csrf' | 'admin' | 'member';
+export type AuthMode = 'none' | 'csrf' | 'admin' | 'member' | 'viewer';
 
 /** The authentication mode of a route path. */
 export function authMode(route: string): AuthMode {
   if (route === '/api/admin/login' || MEMBER_SIGN_IN_ROUTES.has(route)) return 'csrf';
   if (route.startsWith('/api/admin/')) return 'admin';
   if (route.startsWith('/api/member/')) return 'member';
+  // Uploaded images (#10): anyone may ask; who is signed in decides what they see (`request.uploadViewer`).
+  if (route === '/uploads/:name') return 'viewer';
   return 'none';
 }
 
@@ -42,6 +44,16 @@ export function registerAuthentication(app: FastifyInstance, context: AppContext
     const mode = authMode(route);
     // The Admin's sign-in checks its own CSRF header and credentials (AUTH-9).
     if (mode === 'none' || route === '/api/admin/login') return;
+    if (mode === 'viewer') {
+      // The route answers 503 during a restore, while the database is being replaced.
+      if (context.operation.maintenance) return;
+      // A read only: neither cookie is required, and each grants only its own view.
+      request.uploadViewer = {
+        admin: hasValidSession(context, request),
+        member: new MemberAuthService(context).session(memberTokenHash(request)),
+      };
+      return;
+    }
     if (isWrite(request)) requireCsrfHeader(request);
     if (mode === 'admin' && !hasValidSession(context, request)) {
       throw new HttpError(401, 'unauthorized', 'Sign in as the admin to continue.');

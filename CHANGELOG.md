@@ -91,3 +91,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
     status with counts, with publish, request changes, reject, unpublish and delete as an Archivist has them, and a
     preview of the published CSV. `GET /api/admin/operations-logs` and `/{id}`, `POST …/{id}/publish`,
     `…/request-changes`, `…/reject`, `…/unpublish`, and `DELETE …/{id}`.
+- **Image uploads** ([#10](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/10)): a log's image can be
+  a file uploaded in the write form as well as a web address. PNG, JPEG, WebP and GIF only, detected from their bytes
+  (never SVG), at most `uploads.maxImageBytes` (10 MB), stored as `uploads/<id>.<ext>` (DATA-9) and served inline with
+  `nosniff` (SEC-9). Until a published log shows it, an image is visible only to its uploader, the log's author,
+  Archivists and the Admin. Unused uploads are deleted by a daily clean-up; uploads are in backups and restores, which
+  refuse a backup missing one. The published CSV links them on `site.publicUrl`, which uploads need.
+  `POST /api/member/uploads`, `GET /uploads/{name}`, migration `0007_uploads`, and the `config.yaml` keys
+  `site.publicUrl`, `uploads.maxImageBytes` and `rateLimits.memberUploads`.

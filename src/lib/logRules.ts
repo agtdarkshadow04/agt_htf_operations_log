@@ -33,7 +33,8 @@ const isRevisionAuthor = (viewer: LogViewer, revision: RevisionRef) =>
 /** Statuses an author still works on: not yet published. */
 const AUTHOR_OPEN: readonly LogStatus[] = ['draft', 'submitted', 'changes_requested', 'rejected'];
 
-const isReviewer = (viewer: LogViewer) => viewer.kind === 'admin' || roleAtLeast(viewer.role, 'Archivist');
+/** Archivists and the Admin. */
+export const isReviewer = (viewer: LogViewer) => viewer.kind === 'admin' || roleAtLeast(viewer.role, 'Archivist');
 const isAuthor = (viewer: LogViewer, log: { authorId: string | null }) => viewer.kind === 'member' && log.authorId === viewer.id;
 
 /** A log's author sees it in every status; Archivists and the Admin see every log except other members' drafts. */

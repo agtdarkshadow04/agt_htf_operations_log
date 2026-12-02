@@ -100,6 +100,10 @@ export const PublicSettingsSchema = Type.Object({
   maintainerUrl: Type.String({ description: 'Link of the maintainer credit.' }),
   htfUrl: Type.String({ description: 'The main HTF website (`site.htfUrl`).' }),
   iam: Type.Object({ signIn: Type.Boolean({ description: 'True while AGT sign-in is on and configured (IAM-1).' }) }),
+  uploads: Type.Object({
+    enabled: Type.Boolean({ description: 'True while members can upload images (`site.publicUrl` is set, #10).' }),
+    maxImageBytes: Type.Integer({ description: 'The largest image accepted (`uploads.maxImageBytes`).' }),
+  }),
 });
 
 export const SettingStateSchema = Type.Object({
@@ -136,6 +140,19 @@ export const RestoreFormSchema = Type.Object({
 });
 
 // ------------------------------------------------------------------ sheet import (#11)
+
+export const UploadFormSchema = Type.Object({
+  file: Type.String({ format: 'binary', description: 'One PNG, JPEG, WebP or GIF image (detected from its bytes; never SVG), at most `uploads.maxImageBytes` (10 MB).' }),
+});
+
+export const UploadSchema = Type.Object({
+  id: Type.String({ format: 'uuid' }),
+  url: Type.String({ description: 'The image\'s path on this app, `/uploads/<id>.<ext>`: put it in a log image\'s `url`.' }),
+  mimeType: Type.Union([Type.Literal('image/png'), Type.Literal('image/jpeg'), Type.Literal('image/webp'), Type.Literal('image/gif')]),
+  size: Type.Integer({ description: 'Bytes.' }),
+  width: Type.Integer(),
+  height: Type.Integer(),
+});
 
 export const ImportFormSchema = Type.Object({
   file: Type.String({ format: 'binary', description: 'A CSV download of the HTF sheet (ProcessingLogs, ProcessedLogs or Form Responses 1), at most 1 MiB: text/csv, text/plain or application/vnd.ms-excel.' }),

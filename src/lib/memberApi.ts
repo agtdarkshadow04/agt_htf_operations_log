@@ -72,3 +72,14 @@ export const reviewRevision = (log: { id: string; revision: { version: number } 
 
 export const withdrawRevision = (log: { id: string; revision: { version: number } | null }) =>
   apiRequest<LogWriteResult>(`/api/member/logs/${encodeURIComponent(log.id)}/revision?revisionVersion=${log.revision?.version ?? 0}`, { method: 'DELETE' });
+
+// ------------------------------------------------------------------ image uploads (#10)
+
+/** A stored image; its `url` goes into a log image's `url`. */
+export interface UploadedImage { id: string; url: string; mimeType: string; size: number; width: number; height: number }
+
+export function uploadImage(file: File): Promise<UploadedImage> {
+  const body = new FormData();
+  body.append('file', file);
+  return apiRequest<UploadedImage>('/api/member/uploads', { method: 'POST', body });
+}

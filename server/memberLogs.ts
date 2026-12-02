@@ -8,6 +8,7 @@ import { fieldError } from '../src/lib/errors';
 import type { FieldError } from '../src/lib/errors';
 import { MAX_NOTE_LENGTH, allowedLogActions, canSeeLog, canSetReportingTraveller } from '../src/lib/logRules';
 import type { LogActionName, LogStatus, LogViewer } from '../src/lib/logRules';
+import { parseUploadUrl } from '../src/lib/uploads';
 import { isUuidV4, validateLogInput } from '../src/lib/validation';
 import type { LogInput } from '../src/lib/validation';
 import type { AppContext } from './context';
@@ -156,7 +157,26 @@ export class LogService {
     }
     const result = validateLogInput(input, { draft });
     if (!result.ok) validation(result.errors);
+    this.checkUploads(actor, result.value.images, current);
     return { content: toContent(result.value), notices: result.notices };
+  }
+
+  /**
+   * An image that points at an upload (#10) must name a stored upload of the right type that the actor uploaded, or one
+   * the log already shows or its open revision carries (an Archivist keeps the author's images when editing).
+   */
+  private checkUploads(actor: LogActor, images: { url: string }[], current?: MemberLogRecord): void {
+    let onLog: Set<string> | null = null;
+    const errors = images.flatMap((image, index) => {
+      const ref = parseUploadUrl(image.url);
+      if (!ref) return [];
+      const upload = repo.getUpload(this.db, ref.id);
+      onLog ??= current ? repo.logUploadIds(this.db, current.id) : new Set();
+      const ownUpload = actor.kind === 'member' && upload?.ownerId === actor.member.id;
+      if (upload && upload.extension === ref.extension && (ownUpload || onLog.has(upload.id))) return [];
+      return [fieldError(`images.${index}.url`, 'invalid_upload', 'This image')];
+    });
+    if (errors.length > 0) validation(errors);
   }
 
   /** Every check of a complete log, before it is submitted or published. */

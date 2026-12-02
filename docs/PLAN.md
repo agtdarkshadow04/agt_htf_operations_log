@@ -238,7 +238,8 @@ systemd. New pieces:
 | `public/HtfLogo.png`, `public/HtfLogo-256.webp`, `public/favicon-64.webp` | The logo as supplied (456 KB, 1000 px), and the header and favicon sizes made from it once and committed, so the build needs no image library (STACK-1); `assets.test.ts` checks all three by SHA-256 |
 
 Config keys beyond the standard set (CFG-5): `site.publicUrl` (absolute URL used for upload links in the CSV and the
-Atom feed; required once uploads exist; config file only), `uploads.maxBytes`, `rateLimits.memberWrites`.
+Atom feed; required once uploads exist; config file only), `uploads.maxImageBytes` (the spec's CFG-6 key),
+`rateLimits.memberUploads`.
 
 Dashboard-editable settings beyond the standard `site.title` and `site.supportUrl` (CFG-6), each an
 `EDITABLE_SETTINGS` entry with its `config.yaml` key, resolved config file → Settings tab → default (CFG-7), and

@@ -260,7 +260,7 @@ describe('backup restore', () => {
     await expectRejected(await withManifest(() => undefined, missing), /listed in the manifest but missing/);
   });
 
-  it('drops uploads that no table references (BAK-3)', async () => {
+  it('drops uploads that no stored upload names (BAK-3)', async () => {
     const test = await adminServer();
     await seed(test);
     const scratch = mkdtempSync(path.join(tmpdir(), 'htf-uploads-'));

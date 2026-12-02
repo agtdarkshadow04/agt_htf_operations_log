@@ -24,6 +24,7 @@ import { setting } from './context';
 import { registerOperationLock } from './dataWrite';
 import { HttpError, isLoopbackAddress } from './http';
 import { createLogger, scheduleRetention } from './logs';
+import { registerUploadRoutes, scheduleUploadCleanup } from './uploads';
 import { SECURITY, errorResponses, registerOpenApi } from './openapi';
 import { registerPublicLogRoutes } from './publicLogRoutes';
 import { PublicSettingsSchema, SetupStatusSchema, UsernameSchema } from './schemas';
@@ -72,6 +73,7 @@ export function publicSettings(context: AppContext): PublicSettings {
     maintainerUrl: setting(context, 'site.maintainerUrl'),
     htfUrl: setting(context, 'site.htfUrl'),
     iam: { signIn: iamStatus(context).available },
+    uploads: { enabled: context.config.publicUrl !== null, maxImageBytes: setting(context, 'uploads.maxImageBytes') as number },
   };
 }
 
@@ -135,6 +137,7 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   await registerOpenApi(app, context.version);
   registerAudit(app, context);
   scheduleRetention(app, context);
+  scheduleUploadCleanup(app, context);
   await app.register(fastifyMultipart, { throwFileSizeLimit: true });
   await app.register(fastifyRateLimit, {
     global: false,
@@ -337,6 +340,7 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   await app.register(async (admin) => registerAdminRoutes(admin, context));
   registerMemberRoutes(app, context);
   registerMemberLogRoutes(app, context);
+  registerUploadRoutes(app, context);
   registerAdminLogRoutes(app, context);
 
   // ------------------------------------------------------------- built SPA
