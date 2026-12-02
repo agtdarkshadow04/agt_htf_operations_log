@@ -29,6 +29,9 @@ Checked by, with browser and screen reader versions:
 
 ## Installation smoke tests (TEST-8), from a clean checkout of the release commit, following the README
 
+CI runs the first two on every pull request (the `docker` and `local-install` jobs): link their run on the release
+commit, or tick them after running them by hand.
+
 - [ ] **Docker Compose:** `config.yaml` and `.env` with a setup password, `docker compose up -d --build`, and `docker compose ps` reports `healthy`.
   `curl -fsS http://127.0.0.1:8083/api/health` succeeds, `/api/setup/status` reports `{ "adminExists": false, "setupPasswordConfigured": true }`,
   and the port is published on `127.0.0.1` only. Finished with `docker compose down -v`.

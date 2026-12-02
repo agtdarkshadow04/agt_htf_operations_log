@@ -11,11 +11,12 @@ explore HTF history, and this app links to it throughout.
 It runs completely locally, with **Docker Compose** or as a **systemd service** on Ubuntu/Debian: a Fastify server
 with a SQLite database serves the public pages and an admin dashboard.
 
-> **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (members, settings, logs,
-> the sheet import, backup & restore), the public feed and log pages with their links to the History App, the
-> published CSV, member accounts with optional AGT sign-in, writing and review with revisions of published logs, and
-> deployment, with the Admin's Operations logs tab and image uploads. See the
-> [development plan](docs/PLAN.md) and the tracking issue
+> **Status: 1.0.0, in release.** The first release of the app that replaces the HTF Google Form and Sheet: the
+> public feed with search, filters, the timeline, statistics, traveller and civilization pages, portal glyphs and an
+> Atom feed; the published CSV the AGT History App reads; members with optional AGT sign-in, who write logs that
+> Archivists review and publish; image uploads; and the admin dashboard (operations logs, members, settings, logs, the
+> sheet import, backup & restore). See [Moving from the Google Sheet](#moving-from-the-google-sheet) for the
+> cut-over, the [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
 It wears the HTF colours, teal with a touch of magenta, on the standard AGT layout.
@@ -567,6 +568,33 @@ wait for review).
 
 The file must be a CSV file (`text/csv`, `text/plain` or `application/vnd.ms-excel`) of at most 1 MiB, in UTF-8. It is
 read in memory and discarded: never stored on the server.
+
+### Moving from the Google Sheet
+
+The cut-over from the HTF Google Form and Sheet to the app, done once. The server never fetches the sheet (SEC-14):
+every download and comparison below is done by you.
+
+1. **Install** the release ([Installation](#installation)), set `site.publicUrl` in `config.yaml` to the app's public
+   address (image uploads and the Atom feed need it), complete [First run](#first-run), and create the Archivists
+   (**Members** tab) or turn on [AGT sign-in](#agt-sign-in).
+2. **Pause the form**: in the Google Form, turn off **Accepting responses** for the cut-over, so no log arrives in the
+   sheet after its download.
+3. **Import the sheet**: download the **ProcessingLogs** tab as CSV and import it ([Importing the Google
+   Sheet](#importing-the-google-sheet)). Logs waiting for review arrive in the review queue.
+4. **Compare the published CSVs byte for byte**, from your own computer:
+
+   ```bash
+   curl -fsSL '<the sheet's published ProcessedLogs CSV URL>' -o sheet.csv
+   curl -fsS https://<the app's address>/api/published-logs.csv -o app.csv
+   cmp sheet.csv app.csv && echo 'The CSVs are identical.'
+   ```
+
+   `cmp` names the first byte that differs. A difference usually means a row changed in the sheet after its download:
+   download and import again (rows already imported are skipped), or fix the log in the app.
+5. **Point the consumers** of the sheet's CSV, the AGT History App first, at `https://<the app's address>/api/published-logs.csv`.
+6. **Close the form** with a message that links to the app, for example: *"This form is closed. HTF operations logs
+   are now written in the HTF Operations Log: <the app's address>. Sign in with your AGT account."*
+7. **Keep the sheet as an archive**: share it read-only (viewers only) and leave it unchanged.
 
 ## Backup & restore
 

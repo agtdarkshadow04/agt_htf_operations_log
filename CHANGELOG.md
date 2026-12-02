@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
-## [0.1.0] - Unreleased
+## [1.0.0] - Unreleased
 
 ### Added
 
@@ -128,3 +128,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Duplicate-log notice** ([#19](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/19)): saving a
   log returns a non-blocking notice (`duplicate_title`, `duplicate_date_system`) when another log has the same title,
   or the same start date and system, naming it; only logs the writer may see are compared.
+- **Moving from the Google Sheet** ([#20](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/20)): the
+  README's cut-over steps: install, pause the form, import the sheet, compare the published CSVs byte for byte, point
+  the History App at the app, close the form, and keep the sheet as a read-only archive.
