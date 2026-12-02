@@ -118,3 +118,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Timeline view** ([#16](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/16)):
   `?page=timeline` lists every published log by year, newest first, with AGT stardates, linking to each log and to
   the AGT History App for the full timeline. `GET /api/logs/timeline` returns it.
+- **Portal glyphs** ([#17](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/17)): a log page shows
+  the portal address of the log's galactic coordinates and planet index (0 when not given) in No Man's Sky portal
+  glyphs, with the hex code as text beside them (UI-14); the write form previews it. Public logs now include
+  `planetIndex`.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ApiLog, MemberSession } from '../lib/api';
 import { ApiError, apiRequest, isAbortError } from '../lib/client';
 import { errorText } from '../lib/errors';
-import { agtStardate } from '../lib/logFields';
+import { agtStardate, portalCode } from '../lib/logFields';
 import { formatLogDate, logPlaces } from '../lib/logView';
 import { safeHttpUrl } from '../lib/validation';
 import type { Translations } from '../translations';
@@ -78,6 +78,7 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack, membe
   const stardate = agtStardate(log.startDate);
   const endStardate = agtStardate(log.endDate);
   const places = logPlaces(log);
+  const portal = portalCode(log.coordinates, log.planetIndex);
   const links = log.links.map((link) => safeHttpUrl(link)).filter((link): link is string => link !== null);
   return (
     <article className="log-page" aria-labelledby="log-title">
@@ -125,6 +126,17 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack, membe
       <dl className="log-details">
         {places.length > 0 && <><dt>{translations.location}</dt><dd>{places.join(' › ')}</dd></>}
         {log.coordinates && <><dt>{translations.galacticCoordinates}</dt><dd className="log-mono">{log.coordinates}</dd></>}
+        {portal && (
+          <>
+            <dt>{translations.portalAddress}</dt>
+            <dd className="log-portal">
+              {/* UI-14: the glyphs for the eye, the hex code for screen readers, translation tools and copying. */}
+              <span className="log-portal-glyphs"><span className="portal-glyphs" aria-hidden="true" translate="no">{portal}</span></span>
+              <span className="portal-code-value">{portal}</span>
+              {log.planetIndex === null && <small className="field-help">{translations.portalNoPlanet}</small>}
+            </dd>
+          </>
+        )}
         {log.mentionedTravellers.length > 0 && <><dt>{translations.mentionedTravellers}</dt><dd><NameList names={log.mentionedTravellers} kind="traveller" onOpen={onName} /></dd></>}
         {log.mentionedCivilizations.length > 0 && <><dt>{translations.mentionedCivilizations}</dt><dd><NameList names={log.mentionedCivilizations} kind="civilization" onOpen={onName} /></dd></>}
       </dl>

@@ -5,7 +5,7 @@ import { roleAtLeast } from '../lib/api';
 import { ApiError } from '../lib/client';
 import type { FieldError } from '../lib/errors';
 import { errorText, fieldErrorText } from '../lib/errors';
-import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, splitNames } from '../lib/logFields';
+import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, portalCode, splitNames } from '../lib/logFields';
 import { createLog, getMemberLog, reviseLog, transitionLog, updateLog, uploadImage } from '../lib/memberApi';
 import { UPLOAD_ACCEPT, UPLOAD_TYPES, parseUploadUrl } from '../lib/uploads';
 import { LOG_LIMITS, validateLogInput } from '../lib/validation';
@@ -61,7 +61,8 @@ function previewOf(form: FormState, t: Translations): ApiLog {
   return {
     id: 'preview', title: form.title.trim() || t.untitled, body: form.body, startDate: form.startDate, endDate: form.endDate,
     significance: form.significance, eventType: form.eventType, galaxy: form.galaxy, region: form.region.trim(),
-    system: form.system.trim(), planet: form.planet.trim(), coordinates: form.coordinates, reportingTraveller: form.reportingTraveller.trim(),
+    system: form.system.trim(), planet: form.planet.trim(), coordinates: form.coordinates,
+    planetIndex: /^\d+$/.test(form.planetIndex.trim()) ? Number(form.planetIndex) : null, reportingTraveller: form.reportingTraveller.trim(),
     mentionedTravellers: splitNames(form.mentionedTravellers), mentionedCivilizations: splitNames(form.mentionedCivilizations),
     links: form.links.filter(Boolean), images: form.images.filter((image) => image.url.trim()), publishedAt: '',
   };
@@ -103,6 +104,7 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
   const [dirty, setDirty] = useState(false);
   const saving = useRef(false);
   const reviewer = roleAtLeast(member.role, 'Archivist');
+  const portal = portalCode(form.coordinates, /^\d+$/.test(form.planetIndex.trim()) ? Number(form.planetIndex) : null);
 
   const labels: Record<string, string> = {
     title: t.fieldTitle, body: t.fieldBody, startDate: t.fieldStartDate, endDate: t.fieldEndDate, significance: t.fieldSignificance,
@@ -316,6 +318,14 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
               {text('coordinates', t.galacticCoordinates, { help: t.coordinatesHelp, maxLength: 19 })}
               {text('planetIndex', t.fieldPlanetIndex, { help: t.planetIndexHelp, type: 'number' })}
             </div>
+            {portal && (
+              // UI-14: a live preview of the portal address the coordinates make, glyphs and hex text.
+              <p className="log-portal write-portal">
+                <span>{t.portalAddress}:</span>
+                <span className="log-portal-glyphs"><span className="portal-glyphs" aria-hidden="true" translate="no">{portal}</span></span>
+                <span className="portal-code-value">{portal}</span>
+              </p>
+            )}
             {text('reportingTraveller', t.fieldReportingTraveller, {
               readOnly: !reviewer, maxLength: LOG_LIMITS.traveller, required: true,
               help: reviewer ? t.reportingTravellerHelp : t.reportingTravellerFixed,

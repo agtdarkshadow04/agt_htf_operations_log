@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { EVENT_TYPES, GALAXIES, SIGNIFICANCES, agtStardate, canonicalGalaxy, isGalacticCoordinates, isIsoDate, normalizeName, splitNames } from './logFields';
+import { agtStardate, canonicalGalaxy, EVENT_TYPES, GALAXIES, isGalacticCoordinates, isIsoDate, isPortalCode, normalizeName, portalCode, SIGNIFICANCES, splitNames } from './logFields';
 
 describe('log fields', () => {
   it('computes the AGT stardate as the sheet does: year + 1716, then day and month', () => {
@@ -48,5 +48,32 @@ describe('log fields', () => {
     assert.equal(canonicalGalaxy(' hyades '), 'Hyades');
     assert.equal(canonicalGalaxy('ISDORAIJUNG'), 'Isdoraijung');
     assert.equal(canonicalGalaxy('Andromeda'), null);
+  });
+});
+
+describe('portal codes (#17, UI-14)', () => {
+  it('turns galactic coordinates and a planet index into a portal code', () => {
+    // The No Man's Sky wiki's worked example.
+    assert.equal(portalCode('042F:0079:0D55:006D'), '006DFA556C30');
+    assert.equal(portalCode('042F:0079:0D55:006D', 3), '306DFA556C30');
+    assert.equal(portalCode('042f:0079:0d55:006d', 15), 'F06DFA556C30', 'lowercase coordinates, the last planet');
+    // The galaxy's centre is all zeros but the system index; the edges wrap.
+    assert.equal(portalCode('07FF:007F:07FF:0000'), '000000000000');
+    assert.equal(portalCode('0000:0000:0000:0001'), '000181801801');
+    assert.equal(portalCode('0FFF:00FF:0FFF:0FFF', 0), '0FFF80800800');
+    assert.equal(portalCode(' 0245:007F:0BBA:040A '), '040A003BBA46', 'surrounding spaces are ignored');
+  });
+
+  it('gives no code for coordinates that are not valid or are outside the galaxy, or a bad planet index', () => {
+    for (const coordinates of ['', 'TBA', '042F:0079:0D55', '1000:0079:0D55:006D', '042F:0100:0D55:006D', '042F:0079:1000:006D', '042F:0079:0D55:1000']) {
+      assert.equal(portalCode(coordinates), null, coordinates);
+    }
+    for (const planet of [-1, 16, 1.5]) assert.equal(portalCode('042F:0079:0D55:006D', planet), null, String(planet));
+  });
+
+  it('recognizes a portal code as exactly 12 hexadecimal digits', () => {
+    assert.ok(isPortalCode('006DFA556C30'));
+    assert.ok(isPortalCode(' 006dfa556c30 '));
+    for (const value of ['', 'TBA', '006DFA556C3', '006DFA556C30A', '006DFA556C3G', '006D FA556C30']) assert.ok(!isPortalCode(value), value);
   });
 });

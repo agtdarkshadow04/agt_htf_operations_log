@@ -99,6 +99,8 @@ export interface ApiLog {
   planet: string;
   /** `XXXX:XXXX:XXXX:XXXX`, or empty. */
   coordinates: string;
+  /** The planet's index in its system (0–15), the portal code's first digit (#17); null when not given. */
+  planetIndex: number | null;
   reportingTraveller: string;
   mentionedTravellers: string[];
   mentionedCivilizations: string[];

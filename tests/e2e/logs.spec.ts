@@ -115,3 +115,31 @@ test('the footer links the published CSV, with every published log in the sheet\
   expect(rows).toHaveLength(seed.published + 2);
   expect(rows.slice(2).every((row) => row.startsWith('Y,,'))).toBe(true);
 });
+
+test('a log page shows its portal address as glyphs and as hex text (#17, UI-14)', async ({ page }) => {
+  const seed = loadSeed();
+  await page.goto(`/?log=${seed.major}`);
+  const details = page.locator('.log-details');
+  // 043D:0072:0D44:00FB with no planet index.
+  await expect(details.getByText('Portal address', { exact: true })).toBeVisible();
+  const glyphs = details.locator('.portal-glyphs');
+  await expect(glyphs).toHaveText('00FBF3545C3E');
+  await expect(glyphs).toHaveAttribute('aria-hidden', 'true');
+  await expect(glyphs).toHaveAttribute('translate', 'no');
+  await expect(glyphs).toHaveCSS('font-family', '"NMS Glyphs Mono"');
+  await expect(details.locator('.portal-code-value')).toHaveText('00FBF3545C3E');
+  await expect(details.getByText('No planet was given, so the first glyph is 0.')).toBeVisible();
+  // The glyph font is loaded, not a fallback.
+  expect(await page.evaluate(() => document.fonts.check('1em "NMS Glyphs Mono"', '0'))).toBe(true);
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await hasHorizontalScroll(page), `a log page with glyphs at ${width}px`).toBe(false);
+  }
+});
+
+test('a log page without coordinates shows no portal address', async ({ page }) => {
+  await page.goto('/?q=survey+log+number+1');
+  await page.locator('.log-list > li').first().getByRole('link').first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Survey Log Number');
+  await expect(page.getByText('Portal address', { exact: true })).toHaveCount(0);
+});

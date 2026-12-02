@@ -1355,3 +1355,23 @@ a {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+
+/* A log's portal address (#17, UI-14): the glyphs, then the hex code they stand for. */
+.log-portal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.log-portal .field-help {
+  flex-basis: 100%;
+}
+
+/*
+ * The base .portal-glyphs rule (1.5em, nowrap) stays as it is; its em follows this wrapper, so twelve glyphs fit a
+ * 300 px screen (about 19.4 px of glyphs per pixel of font size) and reach full size from about 445 px.
+ */
+.log-portal-glyphs {
+  font-size: min(1rem, 3.6vw);
+}

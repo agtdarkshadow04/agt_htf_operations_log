@@ -71,6 +71,12 @@ test('a Traveller writes and submits a log; an Archivist requests changes, then 
     await page.getByLabel('Significance').selectOption('Low');
     await page.getByLabel('Event type').selectOption('Lore');
     await page.getByLabel('Region', { exact: true }).fill('Zehkovs');
+    // UI-14: the coordinates preview as a portal address (#17).
+    await page.getByLabel('Galactic coordinates').fill('042F:0079:0D55:006D');
+    await page.getByLabel('Planet index').fill('3');
+    await expect(page.locator('.write-portal .portal-code-value')).toHaveText('306DFA556C30');
+    await page.getByLabel('Galactic coordinates').fill('');
+    await expect(page.locator('.write-portal')).toHaveCount(0);
     await page.getByRole('button', { name: 'Submit for review' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'My logs' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Submitted for review.' })).toBeVisible();

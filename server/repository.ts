@@ -157,6 +157,7 @@ interface LogRow {
   system: string;
   planet: string;
   coordinates: string;
+  planet_index: number | null;
   reporting_traveller: string;
   mentioned_travellers: string;
   mentioned_civilizations: string;
@@ -463,7 +464,7 @@ function toApiLog(db: Db, row: LogRow): ApiLog {
   return {
     id: row.id, title: row.title, body: row.body, startDate: row.start_date, endDate: row.end_date,
     significance: row.significance, eventType: row.event_type, galaxy: row.galaxy.trim(), region: row.region.trim(),
-    system: row.system.trim(), planet: row.planet.trim(), coordinates: row.coordinates.trim(),
+    system: row.system.trim(), planet: row.planet.trim(), coordinates: row.coordinates.trim(), planetIndex: row.planet_index,
     reportingTraveller: row.reporting_traveller.trim(),
     mentionedTravellers: splitNames(row.mentioned_travellers), mentionedCivilizations: splitNames(row.mentioned_civilizations),
     links, images, publishedAt: row.published_at ?? '',
@@ -471,7 +472,7 @@ function toApiLog(db: Db, row: LogRow): ApiLog {
 }
 
 const LOG_COLUMNS = `id, title, body, start_date, end_date, significance, event_type, galaxy, region, system, planet,
-  coordinates, reporting_traveller, mentioned_travellers, mentioned_civilizations, published_at`;
+  coordinates, planet_index, reporting_traveller, mentioned_travellers, mentioned_civilizations, published_at`;
 
 /** A published log, or null for an unknown or unpublished one. */
 export function getPublishedLog(db: Db, id: string): ApiLog | null {

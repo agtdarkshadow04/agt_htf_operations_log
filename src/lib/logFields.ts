@@ -100,3 +100,26 @@ export function splitNames(value: string): string[] {
 
 /** A name as matched across logs: trimmed, inner spaces collapsed, lowercased. */
 export const normalizeName = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** A portal code (UI-14): exactly 12 hexadecimal digits after trimming and uppercasing. */
+export const isPortalCode = (value: string): boolean => /^[0-9A-F]{12}$/.test(value.trim().toUpperCase());
+
+/** The largest planet index a portal code can carry (one hexadecimal digit). */
+export const MAX_PLANET_INDEX = 15;
+
+/**
+ * The portal code of galactic coordinates (#17, UI-14): the planet index (0 when not given), the three-digit system
+ * index, then Y, Z and X shifted from the galaxy's corner to its centre, as No Man's Sky's portals count them
+ * (`042F:0079:0D55:006D` → `006DFA556C30`). Null when the coordinates are not valid or out of the galaxy's range.
+ */
+export function portalCode(coordinates: string, planetIndex: number | null = null): string | null {
+  if (!isGalacticCoordinates(coordinates.trim())) return null;
+  const [x, y, z, system] = coordinates.trim().split(':').map((part) => Number.parseInt(part, 16));
+  if (x > 0xfff || y > 0xff || z > 0xfff || system > 0xfff) return null;
+  const planet = planetIndex ?? 0;
+  if (!Number.isInteger(planet) || planet < 0 || planet > MAX_PLANET_INDEX) return null;
+  const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, '0');
+  return [
+    hex(planet, 1), hex(system, 3), hex((y + 0x81) & 0xff, 2), hex((z + 0x801) & 0xfff, 3), hex((x + 0x801) & 0xfff, 3),
+  ].join('');
+}
