@@ -115,3 +115,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `GET /api/published-logs.atom`, the 50 most recently published logs, newest first, with absolute links on
   `site.publicUrl` (served only while it is set). Linked in the footer and from the page's head
   (`<link rel="alternate">`); nothing is ever sent out (SEC-14).
+- **Timeline view** ([#16](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/16)):
+  `?page=timeline` lists every published log by year, newest first, with AGT stardates, linking to each log and to
+  the AGT History App for the full timeline. `GET /api/logs/timeline` returns it.

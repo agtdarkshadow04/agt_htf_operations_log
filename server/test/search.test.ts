@@ -132,4 +132,18 @@ describe('search and filters (#13)', () => {
     // Longer than any name can be: Fastify's path parameter limit refuses it first.
     assert.equal((await get(`/api/travellers/${'x'.repeat(101)}`)).statusCode, 414);
   });
+
+  it('lists every published log by year, newest first, with the stardate year (#16)', async () => {
+    const { test, academy, embassy, expedition } = await world();
+    const response = await test.app.inject({ method: 'GET', url: '/api/logs/timeline' });
+    assert.equal(response.statusCode, 200);
+    const { years } = response.json() as { years: { year: number; stardateYear: number; logs: { id: string; title: string; startDate: string }[] }[] };
+    assert.deepEqual(years.map((year) => [year.year, year.stardateYear, year.logs.map((log) => log.id)]), [
+      [2026, 3742, [academy, expedition]],
+      [2025, 3741, [embassy]],
+    ]);
+    // Compact entries: the public fields the list needs, nothing more; the submitted log never shows.
+    assert.deepEqual(Object.keys(years[0].logs[0]).sort(), ['endDate', 'eventType', 'id', 'significance', 'startDate', 'title']);
+    assert.ok(!JSON.stringify(years).includes('Academy draft'));
+  });
 });

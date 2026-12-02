@@ -1287,3 +1287,71 @@ a {
 .name-link {
   overflow-wrap: anywhere;
 }
+
+/* The timeline (#16): years, each with its logs in date order. */
+.timeline-history-app a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.timeline-years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1.5rem;
+}
+
+.timeline-year {
+  margin-bottom: 2rem;
+}
+
+.timeline-year h2 {
+  margin: 0 0 0.75rem;
+  color: #fff;
+  font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+  scroll-margin-top: 1rem;
+}
+
+.timeline-count {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.timeline-list {
+  margin: 0;
+  padding: 0 0 0 1rem;
+  border-left: 2px solid var(--line-strong);
+  list-style: none;
+}
+
+.timeline-entry {
+  position: relative;
+  padding: 0 0 1rem 1rem;
+}
+
+.timeline-entry::before {
+  position: absolute;
+  top: 0.45rem;
+  left: -1.4rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--agt-orange);
+  content: '';
+}
+
+.timeline-entry p {
+  margin: 0 0 0.25rem;
+}
+
+.timeline-date {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.timeline-title a {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

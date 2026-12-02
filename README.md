@@ -427,7 +427,8 @@ The API serves the same data: `GET /api/logs` (published logs, paged with `limit
 and filter parameters as the address: `q`, `eventType`, `significance`, `galaxy`, `region`, `system`, `traveller`,
 `civilization`, `from`, `to`, and the number of matching logs in `total`), `GET /api/logs/facets` (the regions, systems,
 travellers and civilizations the published logs name), `GET /api/travellers/{name}` and `GET /api/civilizations/{name}`
-(a name's record, `404` when no published log names them) and `GET /api/logs/{id}`; all return public fields only.
+(a name's record, `404` when no published log names them), `GET /api/logs/timeline` (every published log by year, for
+the timeline) and `GET /api/logs/{id}`; all return public fields only.
 
 ### Writing and review
 
@@ -491,6 +492,13 @@ see it; anyone else gets `404`. Images are served with their detected type, `Con
 
 An upload no log uses (removed from a log, on a deleted log, or never put on one) is deleted by a daily clean-up, a day
 after it was uploaded at the earliest. Uploads are in every backup and come back with a restore.
+
+### The timeline
+
+**Timeline view** on the home page opens `/?page=timeline`: every published log by the year it started, newest
+first, each year with its AGT stardate year (the year plus 1716) and each log with its date, stardate, significance and
+event type, linked to its page. The years at the top jump to each year. It is a quick overview; the page points to the
+AGT History App for the full interactive timeline.
 
 ### The Atom feed
 
