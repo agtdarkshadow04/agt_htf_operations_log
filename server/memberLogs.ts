@@ -125,6 +125,19 @@ export class LogService {
     return { items: page.items.map((record) => this.view(actor, record)), nextCursor: page.next ? encodeMemberLogCursor(page.next) : null };
   }
 
+  /** The Admin's Logs tab (#9): every log but drafts, last changed first, optionally of one status, with the counts. */
+  listForAdmin(actor: LogActor & { kind: 'admin' }, status: LogStatus | null, query: { limit?: number; cursor?: string }) {
+    const after = query.cursor === undefined ? null : decodeMemberLogCursor(query.cursor);
+    if (query.cursor !== undefined && after === null) throw new HttpError(400, 'invalid_request', 'The cursor is invalid.');
+    if (status === 'draft') throw forbidden();
+    const page = repo.listAdminLogs(this.db, { status }, { limit: query.limit ?? 50, after });
+    return {
+      items: page.items.map((record) => this.view(actor, record)),
+      nextCursor: page.next ? encodeMemberLogCursor(page.next) : null,
+      counts: repo.logStatusCounts(this.db),
+    };
+  }
+
   /** The header badges: the member's logs waiting for them, and, for Archivists, the review queue (#9). */
   counts(member: AdminMember): { changesRequested: number; review: number | null } {
     const counts = repo.memberLogCounts(this.db, member.id);

@@ -14,7 +14,7 @@ with a SQLite database serves the public pages and an admin dashboard.
 > **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (members, settings, logs,
 > the sheet import, backup & restore), the public feed and log pages with their links to the History App, the
 > published CSV, member accounts with optional AGT sign-in, writing and review with revisions of published logs, and
-> deployment. The Admin's Logs tab arrives next; see the
+> deployment, with the Admin's Operations logs tab. Images uploaded with a log come next; see the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -294,6 +294,11 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 
 Open `/admin` and sign in. The dashboard has these tabs:
 
+- **Operations logs** (the first tab): every log in the archive by status, the most recently changed first, with its
+  author and its open revision, and the review actions an Archivist has: **Publish**, **Request changes**, **Reject**,
+  **Unpublish** and **Delete**, so the archive can be run without a member account. Members' drafts stay private: the
+  tab only counts them. Below the list, **Published CSV** shows how many logs the AGT History App reads and the first
+  rows of the CSV, with a link to the file. In the logs' history, the Admin's steps carry the Admin's username.
 - **Members**: create, edit, deactivate and delete member accounts. See [Members](#members).
 - **Settings**: the dashboard-editable keys above. Keys defined in `config.yaml` are read-only. Under `iam.enabled`, it
   shows whether AGT sign-in works and, if not, what is missing.

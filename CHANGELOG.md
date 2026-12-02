@@ -87,3 +87,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
     queue shows it side by side with the published log; accept (own revisions too), request changes with a note,
     reject, or withdraw it. `PUT /api/member/logs/{id}/revision`, `POST …/revision/accept`, `…/request-changes`,
     `…/reject` and `DELETE …/revision`.
+  - **The Admin's Operations logs tab**, now the dashboard's first tab: every log but members' drafts, filtered by
+    status with counts, with publish, request changes, reject, unpublish and delete as an Archivist has them, and a
+    preview of the published CSV. `GET /api/admin/operations-logs` and `/{id}`, `POST …/{id}/publish`,
+    `…/request-changes`, `…/reject`, `…/unpublish`, and `DELETE …/{id}`.
