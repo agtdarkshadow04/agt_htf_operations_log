@@ -6,6 +6,7 @@ import initialSchema from './migrations/0001_initial.sql';
 import logs from './migrations/0002_logs.sql';
 import sheetImport from './migrations/0003_sheet_import.sql';
 import members from './migrations/0004_members.sql';
+import writingReview from './migrations/0005_writing_review.sql';
 
 export type Db = SqliteDatabase;
 
@@ -17,13 +18,14 @@ export const MIGRATIONS: Migration[] = [
   { version: 2, name: '0002_logs', sql: logs },
   { version: 3, name: '0003_sheet_import', sql: sheetImport },
   { version: 4, name: '0004_members', sql: members },
+  { version: 5, name: '0005_writing_review', sql: writingReview },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 export const EXPECTED_TABLES = [
   'settings', 'admin', 'sessions', 'app_secrets', 'logs', 'log_links', 'log_images', 'log_names', 'logs_fts',
-  'members', 'member_sessions',
+  'members', 'member_sessions', 'log_events',
 ];
 
 export function schemaVersion(db: Db): number {

@@ -13,7 +13,8 @@ with a SQLite database serves the public pages and an admin dashboard.
 
 > **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (members, settings, logs,
 > the sheet import, backup & restore), the public feed and log pages with their links to the History App, the
-> published CSV, member accounts with optional AGT sign-in, and deployment. Writing and review arrive next; see the
+> published CSV, member accounts with optional AGT sign-in, writing and review, and deployment. Revisions of published
+> logs and the Admin's Logs tab arrive next; see the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -308,8 +309,8 @@ Members sign in on the public site, with **Sign in** in the header (`/?page=logi
 
 | Role | Can |
 | --- | --- |
-| **Traveller** | Write logs, always reported under their own Traveller name, and submit them for review (with writing and review, [#9](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/9)) |
-| **Archivist** | Everything a Traveller can, and review, publish, unpublish and edit any log |
+| **Traveller** | Write logs, always reported under their own Traveller name, and submit them for review. See [Writing and review](#writing-and-review) |
+| **Archivist** | Everything a Traveller can; set any Reporting Traveller; review, publish, unpublish, edit and delete logs |
 
 The Admin is not a member, and a member is never the Admin. There is no self-registration: you create **local
 members** in the **Members** tab, with a username (3–64 characters: `a`–`z`, digits, `.`, `_` and `-`; sign-in ignores
@@ -400,11 +401,46 @@ A log has the fields of the Google Form, with these rules (shared by the server 
 | Names | Reporting traveller (required), mentioned travellers and civilizations (comma-separated) |
 
 Titles, names, captions and credits may not start with `=`, so the published CSV never carries a spreadsheet formula.
-The significance and event type are stored and published in English and shown translated. Until writing and review
-(#9) arrive, logs come into the app through the sheet import (below).
+The significance and event type are stored and published in English and shown translated.
 
 The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`) and
 `GET /api/logs/{id}`; both return public fields only.
+
+### Writing and review
+
+Signed-in members get a bar under the header with **Write a log**, **My logs** and, for Archivists, **Review**. The
+numbers next to them count what waits: on **My logs**, your logs an Archivist asked you to change; on **Review**, the
+logs waiting for review. The server sends no email, so these numbers are how you find out.
+
+- **Write a log** (`/?page=write`) is one form with a preview of the log's card beside it and a character counter. A
+  new log is a **draft**: it is saved on the server a moment after you stop typing (or with **Save draft**), and only
+  you can see it. A draft may be incomplete; **Submit for review** checks every field. A Traveller's logs always carry
+  their own Traveller name as the Reporting Traveller; Archivists may set any name, to file a log on someone's behalf.
+- **My logs** (`/?page=my-logs`) lists your logs with their status. Until a log is published you can edit it, withdraw
+  it from review back to your drafts, and delete it. When an Archivist asks for changes or rejects a log, their note is
+  shown here; edit the log and **Resubmit** it.
+- **Review** (`/?page=review`, Archivists) is the queue of submitted logs, the longest waiting first. An Archivist can
+  **Publish** a log (their own logs too), **Request changes** with a note for the author, **Reject** it (the note is
+  optional), edit it before publishing, and delete it. A published log's page has **Unpublish** and **Delete** for
+  Archivists; an unpublished log can be published again.
+
+| Status | Meaning |
+| --- | --- |
+| Draft | Being written; only its author sees it |
+| Waiting for review | Submitted; in the review queue |
+| Changes requested | Back with its author, with the Archivist's note |
+| Published | On the feed and in the published CSV |
+| Rejected | Not published; its author can revise and resubmit it |
+| Unpublished | Taken off the feed and the CSV; it can be published again |
+
+Every log keeps its **history** (who created, submitted, reviewed and published it, with the review notes), shown to its
+author and to Archivists, on My logs, the review queue and the log's page. Review notes are never public, and the
+published CSV's Admin Notes column stays empty.
+
+A log's place in the published CSV is set when it is first submitted, and it keeps it when it is edited, unpublished
+and published again, as in the sheet. Every change is made at the log's current version: if someone else changed it
+meanwhile, you are asked to reload it instead of overwriting their change. Published logs are not edited in place yet:
+revisions, which keep the published text live until an Archivist accepts the change, arrive in a later version.
 
 ### The published CSV
 
@@ -433,7 +469,7 @@ The **Import** tab of the admin dashboard brings in the logs of the HTF Google S
 | In the sheet | In the app |
 | --- | --- |
 | `Publish?` `Y` | A published log: on the feed and in the published CSV |
-| `Publish?` `N` | A rejected log; its `Admin Notes` are kept as a private note, never shown publicly |
+| `Publish?` `N` | A rejected log; its `Admin Notes` become the first entry of its history, never shown publicly |
 | `Publish?` empty | A log waiting for review |
 | Row order | The order of the published CSV: imported logs come after the logs already in the app, in the file's order |
 

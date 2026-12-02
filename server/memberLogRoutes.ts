@@ -1,0 +1,144 @@
+/** The member routes of writing and review (#9): `/api/member/logs*`. The authentication hook requires a member session. */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
+import { Type } from '@sinclair/typebox';
+import { setAudit } from './audit';
+import type { AppContext } from './context';
+import { LogService } from './memberLogs';
+import type { LogActor, MemberLog } from './memberLogs';
+import { SECURITY, errorResponses } from './openapi';
+import {
+  LogCreateSchema, LogDeleteQuery, LogNoteSchema, LogUpdateSchema, LogVersionSchema, MemberLogCountsSchema, MemberLogListQuery,
+  MemberLogPageSchema, MemberLogResultSchema, MemberLogSchema, NoContent,
+} from './schemas';
+
+const LogIdParams = Type.Object({ id: Type.String({ maxLength: 64 }) }, { additionalProperties: false });
+
+const actorOf = (request: FastifyRequest): LogActor & { kind: 'member' } => ({ kind: 'member', member: request.member! });
+
+/** LOG-14: the log's ID and status, never its text or the note. */
+const audited = (request: FastifyRequest, log: { id: string; status: string }, details: Record<string, unknown> = {}) =>
+  setAudit(request, { targetType: 'log', targetId: log.id, details: { status: log.status, ...details } });
+
+/** The status-changing actions, all `POST /api/member/logs/{id}/<action>` at a `version`. */
+const TRANSITIONS = [
+  { path: 'submit', operationId: 'submitLog', summary: 'Submits a log for review (its author).', note: false },
+  { path: 'withdraw', operationId: 'withdrawLog', summary: 'Withdraws a submitted log back to a draft (its author).', note: false },
+  { path: 'publish', operationId: 'publishLog', summary: 'Publishes a submitted or unpublished log (Archivists).', note: false },
+  { path: 'request-changes', operationId: 'requestLogChanges', summary: 'Sends a submitted log back to its author with a note (Archivists).', note: true },
+  { path: 'reject', operationId: 'rejectLog', summary: 'Rejects a log, with an optional note (Archivists).', note: true },
+  { path: 'unpublish', operationId: 'unpublishLog', summary: 'Takes a published log off the feed and the CSV, with an optional note (Archivists).', note: true },
+] as const;
+
+export function registerMemberLogRoutes(fastify: FastifyInstance, context: AppContext): void {
+  const app = fastify.withTypeProvider<TypeBoxTypeProvider>();
+  const service = () => new LogService(context);
+
+  app.get('/api/member/logs', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'listMemberLogs', tags: ['writing'],
+      summary: 'Lists the caller\'s own logs, or, for Archivists, the review queue (`scope=queue`).',
+      security: SECURITY.memberRead,
+      querystring: MemberLogListQuery,
+      response: { 200: MemberLogPageSchema, ...errorResponses },
+    },
+  }, async (request) => service().list(actorOf(request), request.query.scope ?? 'mine', request.query));
+
+  app.get('/api/member/logs/counts', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getMemberLogCounts', tags: ['writing'],
+      summary: 'Counts the caller\'s logs waiting for them and, for Archivists, the logs waiting for review.',
+      security: SECURITY.memberRead,
+      response: { 200: MemberLogCountsSchema, ...errorResponses },
+    },
+  }, async (request) => service().counts(request.member!));
+
+  app.post('/api/member/logs', {
+    config: { writesData: true },
+    schema: {
+      operationId: 'createLog', tags: ['writing'], summary: 'Creates a draft log of the caller\'s own.',
+      security: SECURITY.memberWrite,
+      body: LogCreateSchema,
+      response: { 201: MemberLogResultSchema, ...errorResponses },
+    },
+  }, async (request, reply) => {
+    const result = service().create(actorOf(request), request.body);
+    audited(request, result.log);
+    return reply.status(201).send(result);
+  });
+
+  app.get('/api/member/logs/:id', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getMemberLog', tags: ['writing'],
+      summary: 'Returns a log its author or an Archivist may see, with its history and the caller\'s allowed actions.',
+      security: SECURITY.memberRead,
+      params: LogIdParams,
+      response: { 200: MemberLogSchema, ...errorResponses },
+    },
+  }, async (request) => service().get(actorOf(request), request.params.id));
+
+  app.put('/api/member/logs/:id', {
+    config: { writesData: true },
+    schema: {
+      operationId: 'replaceLog', tags: ['writing'],
+      summary: 'Replaces a log\'s content at its version: the author until publication, Archivists while it is reviewed or unpublished.',
+      security: SECURITY.memberWrite,
+      params: LogIdParams,
+      body: LogUpdateSchema,
+      response: { 200: MemberLogResultSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const { version, ...content } = request.body;
+    const { changed, ...result } = service().update(actorOf(request), request.params.id, version, content);
+    audited(request, result.log, { changed });
+    return result;
+  });
+
+  for (const transition of TRANSITIONS) {
+    app.post(`/api/member/logs/:id/${transition.path}`, {
+      config: { writesData: true },
+      schema: {
+        operationId: transition.operationId, tags: ['writing'], summary: transition.summary,
+        security: SECURITY.memberWrite,
+        params: LogIdParams,
+        body: transition.note ? LogNoteSchema : LogVersionSchema,
+        response: { 200: MemberLogResultSchema, ...errorResponses },
+      },
+    }, async (request) => {
+      const { version, note } = request.body as { version: number; note?: string };
+      const actor = actorOf(request);
+      const { id } = request.params;
+      const logs = service();
+      let log: MemberLog;
+      switch (transition.path) {
+        case 'submit': log = logs.submit(actor, id, version); break;
+        case 'withdraw': log = logs.withdraw(actor, id, version); break;
+        case 'publish': log = logs.publish(actor, id, version); break;
+        case 'request-changes': log = logs.requestChanges(actor, id, version, note ?? ''); break;
+        case 'reject': log = logs.reject(actor, id, version, note ?? ''); break;
+        case 'unpublish': log = logs.unpublish(actor, id, version, note ?? ''); break;
+      }
+      audited(request, log, transition.note ? { noted: Boolean(note?.trim()) } : {});
+      return { log, notices: [] };
+    });
+  }
+
+  app.delete('/api/member/logs/:id', {
+    config: { writesData: true },
+    schema: {
+      operationId: 'deleteLog', tags: ['writing'],
+      summary: 'Deletes a log at its version: the author until publication, Archivists in any status but another member\'s draft.',
+      security: SECURITY.memberWrite,
+      params: LogIdParams,
+      querystring: LogDeleteQuery,
+      response: { 204: NoContent, ...errorResponses },
+    },
+  }, async (request, reply) => {
+    const log = service().delete(actorOf(request), request.params.id, request.query.version);
+    audited(request, log);
+    return reply.status(204).send(null);
+  });
+}

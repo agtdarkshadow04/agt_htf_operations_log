@@ -103,7 +103,7 @@ Step 4 (#7) creates `logs`, `log_links`, `log_images`, `log_names` and `logs_fts
 members or uploads arrive with them: `logs.author_id` (#6/#9), `log_events` and `log_revisions` (#9), and
 `log_images.upload_id` with `uploads` (#10). The sheet import (#11) adds `logs.import_key` (the row's start date,
 title and reporting traveller, unique, so a second import adds nothing) and `logs.admin_note` (the sheet's private
-Admin Notes); #9 moves those notes into `log_events`.
+Admin Notes); #9 moved those notes into `log_events` (migration 0005) and added `logs.author_id`.
 
 Controlled values live once in `src/lib/` and are shared by the form, the server and the import:
 

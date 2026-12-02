@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MemberLog } from '../lib/api';
+import { ApiError } from '../lib/client';
+import { errorText, fieldErrorText } from '../lib/errors';
+import { MAX_NOTE_LENGTH } from '../lib/logRules';
+import { formatLogDate, formatTimestamp, pageHref } from '../lib/logView';
+import { deleteLog, listMemberLogs, transitionLog } from '../lib/memberApi';
+import type { LogTransition } from '../lib/memberApi';
+import type { Translations } from '../translations';
+import { formatTranslation } from '../translations';
+import { ConfirmDialog } from './ConfirmDialog';
+import { inAppClick, labelOf } from './LogCard';
+import { LogHistory, latestNote } from './LogHistory';
+
+interface PageProps {
+  translations: Translations;
+  locale: string;
+  offsetMinutes: number;
+  /** Opens the write page for a log. */
+  onEdit: (id: string) => void;
+  /** Something changed that the header badges count. */
+  onChanged: () => void;
+  /** A status message from the page that sent the reader here, e.g. after a submission. */
+  initialMessage?: string;
+}
+
+/** An action waiting for its confirmation: the destructive and noted ones ask first. */
+type Pending = { log: MemberLog; action: LogTransition | 'delete' };
+
+/** The actions a log offers in a list, in the order of `LOG_ACTIONS`, mapped to their API paths. */
+const TRANSITIONS: Record<string, LogTransition> = {
+  submit: 'submit', withdraw: 'withdraw', publish: 'publish', requestChanges: 'request-changes', reject: 'reject', unpublish: 'unpublish',
+};
+
+/** `?page=my-logs` and `?page=review` (#9): the same list, with the member's own logs or the review queue. */
+function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChanged, initialMessage = '' }: PageProps & { scope: 'mine' | 'queue' }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [logs, setLogs] = useState<MemberLog[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState(initialMessage);
+  const [problem, setProblem] = useState('');
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [note, setNote] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const status = (log: MemberLog) => (t as Record<string, string>)[`status.${log.status}`] ?? log.status;
+
+  const load = useCallback(async (cursor: string | null) => {
+    try {
+      const page = await listMemberLogs(scope, cursor);
+      setLogs((current) => (cursor ? [...current, ...page.items] : page.items));
+      setNextCursor(page.nextCursor);
+    } catch (error) {
+      setProblem(errorText(error, t));
+    } finally {
+      setLoading(false);
+    }
+  }, [scope, t]);
+
+  useEffect(() => {
+    void load(null);
+    headingRef.current?.focus();
+  }, [load]);
+
+  const run = async (log: MemberLog, action: LogTransition | 'delete', text?: string) => {
+    setProblem('');
+    setMessage('');
+    try {
+      if (action === 'delete') {
+        await deleteLog(log);
+        setLogs((current) => current.filter((item) => item.id !== log.id));
+        setMessage(t.logDeleted);
+      } else {
+        const result = await transitionLog(log, action, text);
+        // The queue keeps only submitted logs; My logs keeps them all.
+        setLogs((current) => (scope === 'queue' && result.log.status !== 'submitted'
+          ? current.filter((item) => item.id !== log.id)
+          : current.map((item) => (item.id === log.id ? result.log : item))));
+        setMessage(({
+          submit: t.logSubmitted, withdraw: t.logWithdrawn, publish: t.logPublished, 'request-changes': t.changesRequestedDone,
+          reject: t.logRejected, unpublish: t.logUnpublished,
+        } satisfies Record<LogTransition, string>)[action]);
+      }
+      setPending(null);
+      onChanged();
+    } catch (error) {
+      if (error instanceof ApiError && error.fields?.some((field) => field.field === 'note')) {
+        setNoteError(fieldErrorText(error.fields.find((field) => field.field === 'note')!, t.reviewNote, t));
+        return;
+      }
+      setPending(null);
+      setProblem(errorText(error, t));
+    }
+  };
+
+  const ask = (log: MemberLog, action: LogTransition | 'delete') => {
+    setNote('');
+    setNoteError('');
+    if (action === 'delete' || action === 'request-changes' || action === 'reject' || action === 'unpublish') setPending({ log, action });
+    else void run(log, action);
+  };
+
+  const confirmText = (pendingAction: Pending) => {
+    const title = pendingAction.log.title || t.untitled;
+    switch (pendingAction.action) {
+      case 'delete': return { title: t.confirmDeleteLogTitle, text: formatTranslation(t.confirmDeleteLog, { title }), label: t.deleteLog };
+      case 'request-changes': return { title: t.requestChanges, text: formatTranslation(t.requestChangesText, { title }), label: t.requestChanges };
+      case 'reject': return { title: t.reject, text: formatTranslation(t.rejectText, { title }), label: t.reject };
+      default: return { title: t.unpublish, text: formatTranslation(t.unpublishText, { title }), label: t.unpublish };
+    }
+  };
+
+  const confirmNote = () => {
+    if (!pending) return;
+    if (pending.action === 'request-changes' && !note.trim()) {
+      setNoteError(fieldErrorText({ code: 'required', message: '' }, t.reviewNote, t));
+      return;
+    }
+    void run(pending.log, pending.action, pending.action === 'delete' ? undefined : note);
+  };
+
+  const mine = scope === 'mine';
+  return (
+    <section className="member-logs" aria-labelledby="member-logs-title">
+      <h1 id="member-logs-title" ref={headingRef} tabIndex={-1}>{mine ? t.myLogs : t.reviewQueue}</h1>
+      <p>{mine ? t.myLogsIntro : t.reviewIntro}</p>
+      {mine && (
+        <p><a className="button button-primary" href={pageHref('write')} onClick={(event) => inAppClick(event, () => onEdit(''))}>{t.newLog}</a></p>
+      )}
+      <div role="status">{message && <p className="success-note">{message}</p>}</div>
+      {problem && <p className="error-note" role="alert">{problem}</p>}
+      {loading ? <p className="loading-note">{t.loadingLogs}</p> : logs.length === 0 ? (
+        <p className="empty-note">{mine ? t.noMyLogs : t.queueEmpty}</p>
+      ) : (
+        <ul className="member-log-list">
+          {logs.map((log) => {
+            const lastNote = latestNote(log.events);
+            const headingId = `member-log-${log.id}`;
+            return (
+              <li key={log.id}>
+                <article className="member-log" aria-labelledby={headingId}>
+                  <p className="log-badges">
+                    <span className={`status-pill status-${log.status}`}>{status(log)}</span>
+                    {log.significance && <span className="log-badge">{labelOf(t, 'significance', log.significance)}</span>}
+                    {log.imported && <span className="log-badge">{t.importedLog}</span>}
+                  </p>
+                  <h2 id={headingId}>{log.title || t.untitled}</h2>
+                  <p className="log-date">
+                    <time dateTime={log.startDate}>{formatLogDate(log.startDate, locale)}</time>
+                    {' · '}{formatTranslation(t.reportedBy, { name: log.reportingTraveller || '—' })}
+                  </p>
+                  <p className="field-help">
+                    {mine || !log.submittedAt
+                      ? formatTranslation(t.lastChanged, { date: formatTimestamp(log.updatedAt, locale, offsetMinutes) })
+                      : formatTranslation(t.submittedBy, { name: log.authorName ?? log.reportingTraveller, date: formatTimestamp(log.submittedAt, locale, offsetMinutes) })}
+                  </p>
+                  {lastNote && (
+                    <p className="review-note"><strong>{formatTranslation(t.noteFrom, { name: lastNote.actorName })}</strong> {lastNote.note}</p>
+                  )}
+                  {!mine && <p className="member-log-body">{log.body}</p>}
+                  <details>
+                    <summary>{t.history}</summary>
+                    <LogHistory events={log.events} translations={t} locale={locale} offsetMinutes={offsetMinutes} />
+                  </details>
+                  <div className="form-actions">
+                    {log.actions.includes('edit') && (
+                      <a className="button button-secondary" href={pageHref('write', log.id)} onClick={(event) => inAppClick(event, () => onEdit(log.id))}>
+                        {t.edit}
+                      </a>
+                    )}
+                    {log.actions.filter((action) => action in TRANSITIONS).map((action) => (
+                      <button key={action} className={action === 'publish' || action === 'submit' ? 'button button-primary' : 'button button-secondary'}
+                        type="button" onClick={() => ask(log, TRANSITIONS[action])}>
+                        {({ submit: log.status === 'draft' ? t.submitForReview : t.resubmit, withdraw: t.withdraw, publish: t.publish,
+                          requestChanges: t.requestChanges, reject: t.reject, unpublish: t.unpublish } as Record<string, string>)[action]}
+                      </button>
+                    ))}
+                    {log.actions.includes('delete') && (
+                      <button className="button danger" type="button" onClick={() => ask(log, 'delete')}>{t.deleteLog}</button>
+                    )}
+                  </div>
+                </article>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {nextCursor && (
+        <p><button className="button button-secondary" type="button" onClick={() => void load(nextCursor)}>{t.loadMore}</button></p>
+      )}
+      {pending && (() => {
+        const text = confirmText(pending);
+        return (
+          <ConfirmDialog title={text.title} text={text.text} confirmLabel={text.label} cancelLabel={t.cancel}
+            tone={pending.action === 'delete' || pending.action === 'reject' ? 'danger' : 'primary'}
+            onConfirm={confirmNote} onCancel={() => setPending(null)}>
+            {pending.action !== 'delete' && (
+              <div className="text-field">
+                <label className="field">
+                  <span>{pending.action === 'request-changes' ? t.reviewNote : t.reviewNoteOptional}</span>
+                  <textarea rows={4} value={note} maxLength={MAX_NOTE_LENGTH} aria-invalid={noteError ? true : undefined}
+                    onChange={(change) => setNote(change.target.value)} />
+                </label>
+                {noteError && <small className="field-error">{noteError}</small>}
+              </div>
+            )}
+          </ConfirmDialog>
+        );
+      })()}
+    </section>
+  );
+}
+
+export const MyLogsPage = (props: PageProps) => <LogList scope="mine" {...props} />;
+export const ReviewPage = (props: PageProps) => <LogList scope="queue" {...props} />;

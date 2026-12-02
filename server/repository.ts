@@ -102,7 +102,8 @@ export function getSecret(db: Db, name: string): string | null {
 
 // ---------------------------------------------------------------- operations logs (#7)
 
-export type LogStatus = 'draft' | 'submitted' | 'changes_requested' | 'published' | 'rejected' | 'unpublished';
+import type { LogStatus } from '../src/lib/logRules';
+export type { LogStatus };
 
 /**
  * A log as stored. Links and images keep their positions (1-based, in array order), so a log imported from the sheet
@@ -132,9 +133,12 @@ export interface StoredLog {
   publishedAt: string | null;
   /** The sheet row an imported log came from (#11); null for logs written in the app. */
   importKey?: string | null;
-  /** A private review note; never public. */
-  adminNote?: string;
+  /** The member who wrote it (#9); null for imported logs and when the member is deleted. */
+  authorId?: string | null;
 }
+
+/** The content of a log an author or Archivist can change (#9). */
+export type LogContent = Omit<StoredLog, 'status' | 'sortKey' | 'submittedAt' | 'publishedAt' | 'importKey' | 'authorId'>;
 
 interface LogRow {
   id: string;
@@ -156,7 +160,7 @@ interface LogRow {
 }
 
 /** Writes the derived rows of a log: its names (for the traveller and civilization pages) and its search entry. */
-function writeLogIndexes(db: Db, id: string, log: StoredLog): void {
+function writeLogIndexes(db: Db, id: string, log: LogContent): void {
   db.prepare('DELETE FROM log_names WHERE log_id = ?').run(id);
   const insertName = db.prepare('INSERT OR IGNORE INTO log_names (log_id, kind, name, normalized_name) VALUES (?, ?, ?, ?)');
   const names: [string, string][] = [
@@ -181,20 +185,172 @@ export function insertLog(db: Db, log: StoredLog): string {
   db.transaction(() => {
     db.prepare(`INSERT INTO logs (id, status, title, body, start_date, end_date, significance, event_type, galaxy, region,
       system, planet, coordinates, planet_index, reporting_traveller, mentioned_travellers, mentioned_civilizations,
-      sort_key, submitted_at, published_at, import_key, admin_note, created_at, updated_at)
+      sort_key, submitted_at, published_at, import_key, author_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, log.status, log.title, log.body, log.startDate, log.endDate, log.significance, log.eventType, log.galaxy,
       log.region, log.system, log.planet, log.coordinates, log.planetIndex, log.reportingTraveller,
-      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, log.importKey ?? null, log.adminNote ?? '',
-      timestamp, timestamp,
+      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, log.importKey ?? null,
+      log.authorId ?? null, timestamp, timestamp,
     );
-    const insertLink = db.prepare('INSERT INTO log_links (log_id, position, url) VALUES (?, ?, ?)');
-    log.links.forEach((url, index) => insertLink.run(id, index + 1, url));
-    const insertImage = db.prepare('INSERT INTO log_images (log_id, position, url, caption, credit) VALUES (?, ?, ?, ?, ?)');
-    log.images.forEach((image, index) => insertImage.run(id, index + 1, image.url, image.caption, image.credit));
-    writeLogIndexes(db, id, log);
+    writeLogChildren(db, id, log);
   })();
   return id;
+}
+
+/** Replaces a log's links, images and derived rows. Positions follow the array order (1-based). */
+function writeLogChildren(db: Db, id: string, log: LogContent): void {
+  db.prepare('DELETE FROM log_links WHERE log_id = ?').run(id);
+  db.prepare('DELETE FROM log_images WHERE log_id = ?').run(id);
+  const insertLink = db.prepare('INSERT INTO log_links (log_id, position, url) VALUES (?, ?, ?)');
+  log.links.forEach((url, index) => insertLink.run(id, index + 1, url));
+  const insertImage = db.prepare('INSERT INTO log_images (log_id, position, url, caption, credit) VALUES (?, ?, ?, ?, ?)');
+  log.images.forEach((image, index) => insertImage.run(id, index + 1, image.url, image.caption, image.credit));
+  writeLogIndexes(db, id, log);
+}
+
+/**
+ * Replaces a log's content at `version` (#9): false when the log changed meanwhile or does not exist. Status, order
+ * and dates stay; the version goes up by one.
+ */
+export function updateLogContent(db: Db, id: string, version: number, log: LogContent): boolean {
+  assertDataWrite('updateLogContent()');
+  return db.transaction(() => {
+    const changed = db.prepare(`UPDATE logs SET title = ?, body = ?, start_date = ?, end_date = ?, significance = ?,
+      event_type = ?, galaxy = ?, region = ?, system = ?, planet = ?, coordinates = ?, planet_index = ?, reporting_traveller = ?,
+      mentioned_travellers = ?, mentioned_civilizations = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).run(
+      log.title, log.body, log.startDate, log.endDate, log.significance, log.eventType, log.galaxy, log.region, log.system,
+      log.planet, log.coordinates, log.planetIndex, log.reportingTraveller, log.mentionedTravellers, log.mentionedCivilizations,
+      now(), id, version,
+    ).changes > 0;
+    if (changed) writeLogChildren(db, id, log);
+    return changed;
+  })();
+}
+
+/** Changes a log's status at `version` (#9), with the dates and order that go with it; false when it changed meanwhile. */
+export function updateLogStatus(db: Db, id: string, version: number, change: {
+  status: LogStatus; sortKey?: number | null; submittedAt?: string | null; publishedAt?: string | null;
+}): boolean {
+  assertDataWrite('updateLogStatus()');
+  return db.prepare(`UPDATE logs SET status = ?, sort_key = coalesce(sort_key, ?), submitted_at = coalesce(?, submitted_at),
+    published_at = CASE WHEN ? THEN ? ELSE published_at END, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).run(
+    change.status, change.sortKey ?? null, change.submittedAt ?? null, change.publishedAt !== undefined ? 1 : 0,
+    change.publishedAt ?? null, now(), id, version,
+  ).changes > 0;
+}
+
+/** Deletes a log at `version`, with its links, images, names, history and search entry; false when it changed meanwhile. */
+export function deleteLog(db: Db, id: string, version: number): boolean {
+  assertDataWrite('deleteLog()');
+  return db.transaction(() => {
+    const deleted = db.prepare('DELETE FROM logs WHERE id = ? AND version = ?').run(id, version).changes > 0;
+    if (deleted) db.prepare('DELETE FROM logs_fts WHERE log_id = ?').run(id);
+    return deleted;
+  })();
+}
+
+// ---------------------------------------------------------------- log history (#9)
+
+export type LogAction = 'imported' | 'created' | 'submitted' | 'withdrawn' | 'changes_requested' | 'resubmitted'
+  | 'published' | 'rejected' | 'unpublished' | 'edited';
+
+export interface LogEvent {
+  id: string;
+  actorType: 'member' | 'admin' | 'import';
+  actorName: string;
+  action: LogAction;
+  note: string;
+  createdAt: string;
+}
+
+export function insertLogEvent(db: Db, logId: string, event: { actorType: LogEvent['actorType']; actorId: string | null; actorName: string; action: LogAction; note?: string }): void {
+  assertDataWrite('insertLogEvent()');
+  db.prepare('INSERT INTO log_events (id, log_id, actor_type, actor_id, actor_name, action, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), logId, event.actorType, event.actorId, event.actorName, event.action, event.note ?? '', now());
+}
+
+/** A log's history, oldest first. */
+export function listLogEvents(db: Db, logId: string): LogEvent[] {
+  return (db.prepare(`SELECT id, actor_type AS actorType, actor_name AS actorName, action, note, created_at AS createdAt
+    FROM log_events WHERE log_id = ? ORDER BY created_at, rowid`).all(logId) as LogEvent[]);
+}
+
+// ---------------------------------------------------------------- members' view of logs (#9)
+
+/** A log as its author, Archivists and the Admin see it: every field, its status, version and author. */
+export interface MemberLogRecord extends LogContent {
+  id: string;
+  status: LogStatus;
+  version: number;
+  authorId: string | null;
+  authorName: string | null;
+  imported: boolean;
+  sortKey: number | null;
+  submittedAt: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface FullLogRow {
+  id: string; status: LogStatus; version: number; author_id: string | null; author_name: string | null; import_key: string | null;
+  title: string; body: string; start_date: string; end_date: string; significance: string; event_type: string; galaxy: string;
+  region: string; system: string; planet: string; coordinates: string; planet_index: number | null; reporting_traveller: string;
+  mentioned_travellers: string; mentioned_civilizations: string; sort_key: number | null; submitted_at: string | null;
+  published_at: string | null; created_at: string; updated_at: string;
+}
+
+const FULL_LOG_SELECT = `SELECT logs.*, members.display_name AS author_name FROM logs LEFT JOIN members ON members.id = logs.author_id`;
+
+function toMemberLog(db: Db, row: FullLogRow): MemberLogRecord {
+  const links = (db.prepare('SELECT url FROM log_links WHERE log_id = ? ORDER BY position').all(row.id) as { url: string }[]).map((link) => link.url);
+  const images = db.prepare('SELECT url, caption, credit FROM log_images WHERE log_id = ? ORDER BY position').all(row.id) as ApiLogImage[];
+  return {
+    id: row.id, status: row.status, version: row.version, authorId: row.author_id, authorName: row.author_name,
+    imported: row.import_key !== null, title: row.title, body: row.body, startDate: row.start_date, endDate: row.end_date,
+    significance: row.significance, eventType: row.event_type, galaxy: row.galaxy, region: row.region, system: row.system,
+    planet: row.planet, coordinates: row.coordinates, planetIndex: row.planet_index, reportingTraveller: row.reporting_traveller,
+    mentionedTravellers: row.mentioned_travellers, mentionedCivilizations: row.mentioned_civilizations, links, images,
+    sortKey: row.sort_key, submittedAt: row.submitted_at, publishedAt: row.published_at, createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+export function getMemberLog(db: Db, id: string): MemberLogRecord | null {
+  const row = db.prepare(`${FULL_LOG_SELECT} WHERE logs.id = ?`).get(id) as FullLogRow | undefined;
+  return row ? toMemberLog(db, row) : null;
+}
+
+/** The position after a log in a member list: its sort time and ID (API-8). */
+export interface MemberLogPosition { at: string; id: string }
+
+/**
+ * One page of logs for members (API-8): `mine`, a member's own logs, most recently changed first; `queue`, the review
+ * queue, submitted logs, oldest submission first.
+ */
+export function listMemberLogs(db: Db, options: { scope: 'mine'; authorId: string } | { scope: 'queue' }, page: { limit: number; after: MemberLogPosition | null }):
+  { items: MemberLogRecord[]; next: MemberLogPosition | null } {
+  const mine = options.scope === 'mine';
+  const column = mine ? 'logs.updated_at' : 'logs.submitted_at';
+  const where = mine ? ['logs.author_id = ?'] : ["logs.status = 'submitted'"];
+  const values: (string | number)[] = mine ? [options.authorId] : [];
+  if (page.after) {
+    where.push(mine ? `(${column} < ? OR (${column} = ? AND logs.id < ?))` : `(${column} > ? OR (${column} = ? AND logs.id > ?))`);
+    values.push(page.after.at, page.after.at, page.after.id);
+  }
+  const order = mine ? `${column} DESC, logs.id DESC` : `${column} ASC, logs.id ASC`;
+  const rows = db.prepare(`${FULL_LOG_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...values, page.limit + 1) as FullLogRow[];
+  const items = rows.slice(0, page.limit).map((row) => toMemberLog(db, row));
+  const last = items.at(-1);
+  return { items, next: rows.length > page.limit && last ? { at: (mine ? last.updatedAt : last.submittedAt) ?? '', id: last.id } : null };
+}
+
+/** The header badges (#9): a member's logs waiting for them, and the review queue's size. */
+export function memberLogCounts(db: Db, memberId: string): { changesRequested: number; submitted: number } {
+  const count = (sql: string, ...values: string[]) => (db.prepare(sql).get(...values) as { n: number }).n;
+  return {
+    changesRequested: count("SELECT count(*) AS n FROM logs WHERE author_id = ? AND status = 'changes_requested'", memberId),
+    submitted: count("SELECT count(*) AS n FROM logs WHERE status = 'submitted'"),
+  };
 }
 
 function toApiLog(db: Db, row: LogRow): ApiLog {

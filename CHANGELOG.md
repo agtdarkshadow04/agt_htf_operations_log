@@ -68,3 +68,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
     `GET /api/member/session`, `POST /api/member/password`, `/api/admin/members` and `GET /api/admin/iam`;
     `GET /api/settings/public` gains `iam.signIn`.
   - Backups include members and their password hashes, never their sessions; a restore signs every member out.
+- **Writing and review** ([#9](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/9)):
+  - **Write a log** (`/?page=write`): one form with a live preview of the log's card and a character counter; drafts
+    are saved on the server as you type and may be incomplete; **Submit for review** checks every field. A Traveller's
+    logs carry their own Traveller name; Archivists may set any Reporting Traveller.
+  - **My logs** (`/?page=my-logs`): your logs with their status and the reviewer's note; edit, withdraw, delete before
+    publication, and resubmit after changes were requested or a rejection.
+  - **Review** (`/?page=review`, Archivists): the queue of submitted logs, oldest first; publish (own logs too),
+    request changes with a note, reject, edit and delete. Archivists unpublish and delete published logs from their
+    page.
+  - Each log's **history** for its author and Archivists; counts of what waits next to **My logs** and **Review**.
+  - Every change at the log's version (`409 conflict` when someone changed it meanwhile); a log's place in the CSV is
+    set at its first submission. The sheet import's Admin Notes become the first entry of a log's history.
+  - **API:** `/api/member/logs` (list, counts, create, read, replace, delete) and its actions `submit`, `withdraw`,
+    `publish`, `request-changes`, `reject` and `unpublish`.

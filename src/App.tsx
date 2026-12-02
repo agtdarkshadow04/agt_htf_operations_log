@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MemberSession, PublicSettings } from './lib/api';
+import type { MemberLogCounts, MemberSession, PublicSettings } from './lib/api';
+import { roleAtLeast } from './lib/api';
 import { apiRequest } from './lib/client';
-import { logHref, logIdFromSearch, pageFromSearch, pageHref } from './lib/logView';
+import { logHref, logIdFromSearch, pageFromSearch, pageHref, pageIdFromSearch } from './lib/logView';
 import type { PageName } from './lib/logView';
-import { getMemberSession } from './lib/memberApi';
-import { loadSettings, saveSettings } from './lib/settings';
+import { getMemberLogCounts, getMemberSession } from './lib/memberApi';
+import { loadSettings, resolveTimeZone, saveSettings } from './lib/settings';
 import { safeHttpUrl } from './lib/validation';
 import { formatTranslation, getTranslations } from './translations';
 import { AccountDialog } from './components/AccountDialog';
@@ -13,7 +14,9 @@ import { LogFeed } from './components/LogFeed';
 import { LogPage } from './components/LogPage';
 import { MaintenanceNotice } from './components/MaintenanceNotice';
 import { SettingsModal } from './components/SettingsModal';
+import { MyLogsPage, ReviewPage } from './components/MemberLogPages';
 import { SignInPage } from './components/SignInPage';
+import { WritePage } from './components/WritePage';
 
 /** Used until `GET /api/settings/public` answers, and if it fails: the defaults of `EDITABLE_SETTINGS`. */
 const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
@@ -39,6 +42,12 @@ function App() {
   const [member, setMember] = useState<MemberSession | null | undefined>(undefined);
   const [showAccount, setShowAccount] = useState(false);
   const [status, setStatus] = useState('');
+  /** The log a page is about (`?page=write&id=`). */
+  const [pageId, setPageId] = useState(() => pageIdFromSearch(window.location.search));
+  /** A status message handed to the next page, e.g. "Submitted for review." on My logs. */
+  const [pageMessage, setPageMessage] = useState('');
+  /** The header badges (#9): logs waiting for the member, and for Archivists the review queue. */
+  const [counts, setCounts] = useState<MemberLogCounts | null>(null);
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnedToFeed = useRef(false);
   const translations = getTranslations(settings.locale);
@@ -48,6 +57,8 @@ function App() {
     const follow = () => {
       setLogId(logIdFromSearch(window.location.search));
       setPage(pageFromSearch(window.location.search));
+      setPageId(pageIdFromSearch(window.location.search));
+      setPageMessage('');
     };
     window.addEventListener('popstate', follow);
     return () => window.removeEventListener('popstate', follow);
@@ -67,13 +78,23 @@ function App() {
     setPage(null);
   }, []);
 
-  const openSignIn = useCallback(() => {
-    window.history.pushState(null, '', pageHref('login'));
+  /** Opens one of the `?page=` pages (FE-4). */
+  const openPage = useCallback((next: PageName, id?: string, message = '') => {
+    window.history.pushState(null, '', pageHref(next, id || undefined));
     setLogId(null);
-    setPage('login');
+    setPage(next);
+    setPageId(id || null);
+    setPageMessage(message);
     setStatus('');
     window.scrollTo(0, 0);
   }, []);
+  const openSignIn = useCallback(() => openPage('login'), [openPage]);
+
+  const refreshCounts = useCallback(() => {
+    if (!member) { setCounts(null); return; }
+    getMemberLogCounts().then(setCounts).catch(() => setCounts(null));
+  }, [member]);
+  useEffect(refreshCounts, [refreshCounts]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,6 +140,13 @@ function App() {
     document.title = publicSettings.siteTitle || translations.productName;
   }, [settings.fontScale, settings.locale, translations.productName, publicSettings.siteTitle]);
 
+  const offsetMinutes = resolveTimeZone(settings.timeZone).offsetMinutes;
+  /** Follows an in-app link without reloading, unless the reader asked for a new tab or window. */
+  const followLink = (event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; preventDefault: () => void }, open: () => void) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    open();
+  };
   const historyAppUrl = linkOrNull(publicSettings.historyAppUrl);
   const supportUrl = linkOrNull(publicSettings.supportUrl);
   const maintainerUrl = linkOrNull(publicSettings.maintainerUrl);
@@ -225,19 +253,57 @@ function App() {
       <MaintenanceNotice className="maintenance-notice" text={translations.maintenanceNotice} />
 
       <main id="main-content" className="main-content">
+        {member && (
+          <nav className="member-nav" aria-label={translations.memberNav}>
+            <a href={pageHref('write')} aria-current={page === 'write' ? 'page' : undefined} onClick={(event) => followLink(event, () => openPage('write'))}>
+              {translations.newLog}
+            </a>
+            <a href={pageHref('my-logs')} aria-current={page === 'my-logs' ? 'page' : undefined} onClick={(event) => followLink(event, () => openPage('my-logs'))}>
+              {translations.myLogs}
+              {counts !== null && counts.changesRequested > 0 && (
+                <span className="nav-badge" aria-label={formatTranslation(translations.myLogsBadge, { count: counts.changesRequested })}>{counts.changesRequested}</span>
+              )}
+            </a>
+            {roleAtLeast(member.role, 'Archivist') && (
+              <a href={pageHref('review')} aria-current={page === 'review' ? 'page' : undefined} onClick={(event) => followLink(event, () => openPage('review'))}>
+                {translations.review}
+                {counts?.review ? (
+                  <span className="nav-badge" aria-label={formatTranslation(translations.reviewBadge, { count: counts.review })}>{counts.review}</span>
+                ) : null}
+              </a>
+            )}
+          </nav>
+        )}
         <div role="status" className="member-status">{status && <p className="success-note">{status}</p>}</div>
-        {page === 'login' ? (
+        {(page === 'write' || page === 'my-logs' || page === 'review') && member === undefined ? (
+          <p className="loading-note" role="status">{translations.loadingLogs}</p>
+        ) : (page === 'write' || page === 'my-logs' || page === 'review') && member ? (
+          page === 'write' ? (
+            <WritePage key={pageId ?? 'new'} id={pageId} member={member} translations={translations} locale={settings.locale}
+              offsetMinutes={offsetMinutes}
+              onCreated={(id) => window.history.replaceState(null, '', pageHref('write', id))}
+              onDone={(message) => { refreshCounts(); openPage('my-logs', undefined, message); }} />
+          ) : page === 'my-logs' ? (
+            <MyLogsPage key="mine" translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+              onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
+          ) : (
+            <ReviewPage key="queue" translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+              onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
+          )
+        ) : page === 'login' || page === 'write' || page === 'my-logs' || page === 'review' ? (
           <SignInPage
             translations={translations}
             agtSignIn={publicSettings.iam.signIn}
             onSignedIn={(signedIn) => {
               setMember(signedIn);
-              showFeed();
+              // From a member page, stay on it; from the sign-in page, back to the feed.
+              if (page === 'login') showFeed();
               setStatus(formatTranslation(translations.signedInAs, { name: signedIn.displayName }));
             }}
           />
         ) : logId !== null ? (
-          <LogPage id={logId} locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onBack={showFeed} />
+          <LogPage id={logId} locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onBack={showFeed}
+            member={member ?? null} offsetMinutes={offsetMinutes} onChanged={refreshCounts} />
         ) : (
           <>
             <section className="intro" aria-labelledby="page-heading">

@@ -23,10 +23,12 @@ interface LogCardProps {
   locale: string;
   translations: Translations;
   onOpen: (id: string) => void;
+  /** A preview of a log being written (#9): the title is not a link. */
+  preview?: boolean;
 }
 
 /** One log in the feed. */
-export function LogCard({ log, locale, translations, onOpen }: LogCardProps) {
+export function LogCard({ log, locale, translations, onOpen, preview = false }: LogCardProps) {
   const image = log.images[0];
   const headingId = `log-card-${log.id}`;
   const stardate = agtStardate(log.startDate);
@@ -43,7 +45,7 @@ export function LogCard({ log, locale, translations, onOpen }: LogCardProps) {
           <span className="log-badge">{labelOf(translations, 'eventType', log.eventType)}</span>
         </p>
         <h3 id={headingId}>
-          <a href={logHref(log.id)} onClick={(event) => inAppClick(event, () => onOpen(log.id))}>{log.title}</a>
+          {preview ? log.title : <a href={logHref(log.id)} onClick={(event) => inAppClick(event, () => onOpen(log.id))}>{log.title}</a>}
         </h3>
         <p className="log-date">
           <time dateTime={log.startDate}>{formatLogDate(log.startDate, locale)}</time>

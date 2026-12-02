@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ApiLog } from '../lib/api';
+import type { ApiLog, MemberSession } from '../lib/api';
 import { ApiError, apiRequest, isAbortError } from '../lib/client';
 import { errorText } from '../lib/errors';
 import { agtStardate } from '../lib/logFields';
@@ -10,6 +10,7 @@ import { formatTranslation } from '../translations';
 import { ExternalImage } from './ExternalImage';
 import { ChevronLeftIcon, ExternalLinkIcon } from './Icons';
 import { inAppClick, labelOf } from './LogCard';
+import { LogReviewPanel } from './LogReviewPanel';
 
 interface LogPageProps {
   id: string;
@@ -17,12 +18,17 @@ interface LogPageProps {
   translations: Translations;
   historyAppUrl: string | null;
   onBack: () => void;
+  /** The signed-in member: a log's author and Archivists also see its status and history (#9). */
+  member?: MemberSession | null;
+  offsetMinutes?: number;
+  /** A review action changed something the header badges count. */
+  onChanged?: () => void;
 }
 
 type PageState = { kind: 'loading' } | { kind: 'missing' } | { kind: 'error'; error: unknown } | { kind: 'ready'; log: ApiLog };
 
 /** One published log (`?log=<id>`, FE-4), with everything the sheet records about it. */
-export function LogPage({ id, locale, translations, historyAppUrl, onBack }: LogPageProps) {
+export function LogPage({ id, locale, translations, historyAppUrl, onBack, member = null, offsetMinutes = 0, onChanged }: LogPageProps) {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -123,6 +129,9 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack }: Log
           </ul>
         </section>
       )}
+
+      {member && <LogReviewPanel id={log.id} translations={translations} locale={locale} offsetMinutes={offsetMinutes}
+        onGone={onBack} onChanged={onChanged} />}
 
       {historyAppUrl && (
         <a className="button button-primary log-history-link" href={historyAppUrl} target="_blank" rel="noopener noreferrer">

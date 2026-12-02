@@ -26,6 +26,32 @@ describe('database migrations', () => {
     }
   });
 
+  it('moves the sheet import\'s admin notes into the logs\' history (0005, #9)', () => {
+    const db = new Database(path.join(dir, 'notes.sqlite'));
+    try {
+      for (const migration of MIGRATIONS.filter((candidate) => candidate.version <= 4)) db.exec(migration.sql);
+      db.pragma('user_version = 4');
+      const insert = db.prepare(`INSERT INTO logs (id, status, title, body, start_date, significance, event_type, galaxy,
+        reporting_traveller, import_key, admin_note, created_at, updated_at)
+        VALUES (?, 'rejected', 'T', 'B', '2026-06-05', 'Low', 'Lore', 'Hyades', 'X', ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`);
+      insert.run('3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', 'k1', 'Test record with every field filled');
+      insert.run('4f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', null, '');
+      runMigrations(db);
+      const events = db.prepare('SELECT id, log_id, actor_type, actor_name, action, note FROM log_events').all() as Record<string, string>[];
+      assert.equal(events.length, 1, 'only imported logs get an event');
+      assert.deepEqual({ ...events[0], id: undefined }, {
+        id: undefined, log_id: '3f2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', actor_type: 'import', actor_name: 'Sheet import', action: 'imported',
+        note: 'Test record with every field filled',
+      });
+      assert.match(events[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, 'a UUIDv4 (DATA-6)');
+      const columns = (db.prepare('PRAGMA table_info(logs)').all() as { name: string }[]).map((column) => column.name);
+      assert.equal(columns.includes('admin_note'), false);
+      assert.equal(columns.includes('author_id'), true);
+    } finally {
+      db.close();
+    }
+  });
+
   it('upgrades a database from every released schema version, keeping its data', () => {
     for (let from = 1; from < SCHEMA_VERSION; from += 1) {
       const file = path.join(dir, `from-${from}.sqlite`);
@@ -55,7 +81,8 @@ describe('database migrations', () => {
         const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
         assert.ok(columns.includes('created_at'), `${table} has created_at`);
         // Session rows are created and deleted, never updated.
-        if (table !== 'sessions' && table !== 'member_sessions') assert.ok(columns.includes('updated_at'), `${table} has updated_at`);
+        // Session rows and a log's history (append-only) are never updated.
+        if (!['sessions', 'member_sessions', 'log_events'].includes(table)) assert.ok(columns.includes('updated_at'), `${table} has updated_at`);
       }
     } finally {
       db.close();
