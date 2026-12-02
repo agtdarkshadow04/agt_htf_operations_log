@@ -73,6 +73,7 @@ export function publicSettings(context: AppContext): PublicSettings {
     maintainerUrl: setting(context, 'site.maintainerUrl'),
     htfUrl: setting(context, 'site.htfUrl'),
     iam: { signIn: iamStatus(context).available },
+    atomFeed: context.config.publicUrl !== null,
     uploads: { enabled: context.config.publicUrl !== null, maxImageBytes: setting(context, 'uploads.maxImageBytes') as number },
   };
 }

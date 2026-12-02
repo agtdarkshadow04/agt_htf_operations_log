@@ -111,3 +111,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `?traveller=<name>` and `?civilization=<name>` show a name's record (logs, reported, mentioned in, period) above
   the feed of their logs, and every name on cards and log pages links there. `GET /api/travellers/{name}` and
   `GET /api/civilizations/{name}` return the record.
+- **Atom feed** ([#15](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/15)):
+  `GET /api/published-logs.atom`, the 50 most recently published logs, newest first, with absolute links on
+  `site.publicUrl` (served only while it is set). Linked in the footer and from the page's head
+  (`<link rel="alternate">`); nothing is ever sent out (SEC-14).

@@ -12,7 +12,9 @@ import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
 import { processedLogsCsv } from '../src/lib/processedLogsCsv';
 import { parseUploadUrl } from '../src/lib/uploads';
-import { getPublishedLog, listCsvLogs, listPublishedLogs, nameRecord, publishedLogFacets } from './repository';
+import { getPublishedLog, listCsvLogs, listPublishedLogs, listRecentlyPublishedLogs, nameRecord, publishedLogFacets } from './repository';
+import { ATOM_ENTRIES, atomFeed } from './atomFeed';
+import { setting } from './context';
 import { SEARCH_LIMITS, validateLogFilters } from '../src/lib/logSearch';
 import type { LogFeedPosition } from './repository';
 import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, NameRecordSchema, binaryResponse } from './schemas';
@@ -102,6 +104,25 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
 
   // The sheet's published CSV, byte for byte (docs/PLAN.md §5), built from the published logs on every request. Its
   // URL replaces the sheet's in whatever reads it, the AGT History App included. Never cached (SEC-3, the default).
+  // The Atom feed (#15): absolute links need the app's public address, so without `site.publicUrl` there is none.
+  app.get('/api/published-logs.atom', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getPublishedLogsAtom', tags: ['public'],
+      summary: `Returns an Atom feed of the ${ATOM_ENTRIES} most recently published logs, newest first, linked on site.publicUrl (404 while it is not set).`,
+      security: SECURITY.public,
+      response: { 200: binaryResponse('An Atom 1.0 feed (RFC 4287) in UTF-8.', ['application/atom+xml']), ...errorResponses },
+    },
+  }, async (_request, reply) => {
+    const publicUrl = context.config.publicUrl;
+    if (!publicUrl) throw new HttpError(404, 'not_found', 'The Atom feed needs site.publicUrl in config.yaml.');
+    const xml = atomFeed({
+      title: setting(context, 'site.title'), publicUrl, logs: listRecentlyPublishedLogs(context.db, ATOM_ENTRIES), now: new Date().toISOString(),
+    });
+    reply.header('Content-Type', 'application/atom+xml; charset=utf-8');
+    return reply.send(Buffer.from(xml, 'utf8') as unknown as string);
+  });
+
   app.get('/api/published-logs.csv', {
     config: { writesData: false },
     schema: {

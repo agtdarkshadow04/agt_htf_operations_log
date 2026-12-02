@@ -22,6 +22,9 @@ import { SignInPage } from './components/SignInPage';
 import { WritePage } from './components/WritePage';
 
 /** Used until `GET /api/settings/public` answers, and if it fails: the defaults of `EDITABLE_SETTINGS`. */
+/** The Atom feed of published logs (#15). */
+const ATOM_FEED = '/api/published-logs.atom';
+
 const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   siteTitle: 'HTF Operations Log',
   supportUrl: 'https://www.nms-agt.com/support',
@@ -30,6 +33,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   maintainerUrl: 'https://www.nms-htf.com/about/divisions/internal-records',
   htfUrl: 'https://www.nms-htf.com',
   iam: { signIn: false },
+  atomFeed: false,
   uploads: { enabled: false, maxImageBytes: 10 * 1024 * 1024 },
 };
 
@@ -174,6 +178,18 @@ function App() {
     event.preventDefault();
     open();
   };
+  // Feed readers find the Atom feed from the page itself (#15), while it is served.
+  useEffect(() => {
+    if (!publicSettings.atomFeed) return undefined;
+    const link = document.createElement('link');
+    link.rel = 'alternate';
+    link.type = 'application/atom+xml';
+    link.href = ATOM_FEED;
+    link.title = publicSettings.siteTitle;
+    document.head.append(link);
+    return () => link.remove();
+  }, [publicSettings.atomFeed, publicSettings.siteTitle]);
+
   const historyAppUrl = linkOrNull(publicSettings.historyAppUrl);
   const supportUrl = linkOrNull(publicSettings.supportUrl);
   const maintainerUrl = linkOrNull(publicSettings.maintainerUrl);
@@ -183,6 +199,7 @@ function App() {
     { href: supportUrl, label: translations.support },
     { href: historyAppUrl, label: translations.historyApp },
     { href: '/api/published-logs.csv', label: translations.publishedCsv },
+    { href: publicSettings.atomFeed ? ATOM_FEED : null, label: translations.atomFeed },
   ].filter((link): link is { href: string; label: string } => link.href !== null);
   const maintainerName = publicSettings.maintainerName.trim();
 
