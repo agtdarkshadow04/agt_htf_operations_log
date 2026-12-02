@@ -43,6 +43,7 @@ describe('config.yaml validation', () => {
     assert.equal(EDITABLE_SETTINGS['site.title'].default, 'HTF Operations Log');
     assert.equal(EDITABLE_SETTINGS['site.historyAppUrl'].default, 'https://history.nms-agt.com');
     assert.equal(EDITABLE_SETTINGS['site.maintainerName'].default, 'HTF Internal Records Division');
+    assert.equal(EDITABLE_SETTINGS['site.htfUrl'].default, 'https://www.nms-htf.com');
     assert.equal(EDITABLE_SETTINGS['site.maintainerUrl'].default, 'https://www.nms-htf.com/about/divisions/internal-records');
     parseConfigText('site:\n  maintainerName: ""\n');
   });

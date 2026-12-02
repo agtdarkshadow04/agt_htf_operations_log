@@ -1,9 +1,10 @@
 @import './agt-base.css';
+@import './htf-theme.css';
 
 /*
  * HTF Operations Log styles. The AGT base stylesheet (UI-16) above holds the tokens, fonts, page background and
- * shared components (buttons, fields, modals, notes); this file only adds the app's own rules and never redefines a
- * token. Admin-only rules are in src/admin/admin.css.
+ * shared components (buttons, fields, modals, notes), and src/htf-theme.css gives them the HTF colours; this file only
+ * adds the app's own rules and never redefines a token. Admin-only rules are in src/admin/admin.css.
  */
 
 button,
@@ -54,7 +55,7 @@ a {
 }
 
 .eyebrow {
-  color: rgba(255, 180, 81, 0.67);
+  color: rgba(79, 209, 197, 0.67);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.62rem;
   font-weight: 800;
@@ -99,9 +100,16 @@ a {
   box-shadow: var(--shadow);
 }
 
-/* The AGT History App, presented as the complete viewing experience. */
+/* The AGT History App, presented as the complete viewing experience: the one place with the magenta accent. */
 .history-app-panel {
-  border-color: var(--line-strong);
+  border-color: var(--htf-magenta);
+  box-shadow: 0 0 40px rgba(224, 90, 168, 0.12), var(--shadow);
+}
+
+.history-app-panel h2::before {
+  margin-right: 0.6rem;
+  color: var(--htf-magenta);
+  content: '✦' / '';
 }
 
 .history-app-panel h2 {
@@ -125,6 +133,7 @@ a {
   text-decoration: none;
 }
 
+.footer-subgroup,
 .footer-maintainer {
   margin: 0;
   font-size: 0.625rem;
@@ -174,14 +183,15 @@ a {
 .header-divider {
   height: 1px;
   background: var(--agt-red);
-  box-shadow: 0 0 12px rgba(255, 5, 0, 0.42);
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.42);
 }
-.agt-emblem {
+.brand-emblem {
   width: 2.8rem;
   height: 2.8rem;
   flex: 0 0 auto;
   object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(255, 5, 0, 0.32));
+  filter: drop-shadow(0 0 10px rgba(45, 212, 191, 0.32));
+  border-radius: 50%;
 }
 .brand-name {
   overflow: hidden;
@@ -194,7 +204,7 @@ a {
 }
 .product-name {
   margin-top: 0.18rem;
-  color: rgba(255, 180, 81, 0.72);
+  color: rgba(79, 209, 197, 0.72);
   font-size: 0.55rem;
   font-weight: 800;
   letter-spacing: 0.28em;
@@ -298,7 +308,7 @@ a {
   border: 2px solid var(--agt-red);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 0 60px rgba(255, 5, 0, 0.24), 0 30px 80px rgba(0, 0, 0, 0.78);
+  box-shadow: 0 0 60px rgba(45, 212, 191, 0.24), 0 30px 80px rgba(0, 0, 0, 0.78);
   animation: modal-in 0.16s ease-out;
 }
 .settings-modal-header {
@@ -364,7 +374,7 @@ a {
   min-height: 2.75rem;
   padding: 0 0.8rem;
   color: #fff;
-  border: 1px solid rgba(255, 5, 0, 0.35);
+  border: 1px solid rgba(45, 212, 191, 0.35);
   border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.42);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -376,7 +386,7 @@ a {
 }
 .settings-field select:focus-visible {
   border-color: var(--agt-red);
-  outline: 2px solid rgba(255, 5, 0, 0.32);
+  outline: 2px solid rgba(45, 212, 191, 0.32);
   outline-offset: 2px;
 }
 .settings-field small {
@@ -432,7 +442,7 @@ a {
     flex-wrap: wrap;
   }
 
-  .agt-emblem {
+  .brand-emblem {
     width: 2.25rem;
     height: 2.25rem;
   }

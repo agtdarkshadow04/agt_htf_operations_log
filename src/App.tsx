@@ -15,6 +15,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   historyAppUrl: 'https://history.nms-agt.com',
   maintainerName: 'HTF Internal Records Division',
   maintainerUrl: 'https://www.nms-htf.com/about/divisions/internal-records',
+  htfUrl: 'https://www.nms-htf.com',
 };
 
 /** Links from the settings are shown only as absolute http(s) URLs (SEC-13). */
@@ -54,6 +55,12 @@ function App() {
   const historyAppUrl = linkOrNull(publicSettings.historyAppUrl);
   const supportUrl = linkOrNull(publicSettings.supportUrl);
   const maintainerUrl = linkOrNull(publicSettings.maintainerUrl);
+  const htfUrl = linkOrNull(publicSettings.htfUrl);
+  const footerLinks = [
+    { href: htfUrl, label: translations.htfWebsite },
+    { href: supportUrl, label: translations.support },
+    { href: historyAppUrl, label: translations.historyApp },
+  ].filter((link): link is { href: string; label: string } => link.href !== null);
   const maintainerName = publicSettings.maintainerName.trim();
 
   return (
@@ -65,10 +72,10 @@ function App() {
       <header className="site-header">
         <div className="header-content">
           <div className="brand-lockup">
-            <img className="agt-emblem" src="/AgtOfficialLogo.webp" alt="" aria-hidden="true" />
+            <img className="brand-emblem" src="/HtfLogo-256.webp" alt="" aria-hidden="true" />
             <div>
               <p className="brand-name">{translations.brandName}</p>
-              <p className="product-name">{translations.productName}</p>
+              <p className="product-name">{translations.productLockup}</p>
             </div>
           </div>
 
@@ -142,16 +149,14 @@ function App() {
       <footer className="site-footer">
         <div className="footer-content">
           <nav className="footer-links" aria-label={translations.footerLinks}>
-            {supportUrl && (
-              <a href={supportUrl} target="_blank" rel="noopener noreferrer">{translations.support}</a>
-            )}
-            {historyAppUrl && (
-              <>
-                <span className="footer-separator" aria-hidden="true">|</span>
-                <a href={historyAppUrl} target="_blank" rel="noopener noreferrer">{translations.historyApp}</a>
-              </>
-            )}
+            {footerLinks.map((link, index) => (
+              <span key={link.href} className="footer-link">
+                {index > 0 && <span className="footer-separator" aria-hidden="true">|</span>}
+                <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
+              </span>
+            ))}
           </nav>
+          <p className="footer-subgroup">{translations.agtSubgroup}</p>
           {maintainerName && (
             <p className="footer-maintainer">
               {maintainerUrl ? (

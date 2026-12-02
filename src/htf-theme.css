@@ -1,0 +1,68 @@
+/*
+ * HTF theme (a recorded deviation from UI-1, UI-6, UI-9 and UI-16; AGENTS.md, Deviations).
+ *
+ * The AGT base stylesheet stays an unmodified copy. This file, imported right after it, gives the AGT layout and
+ * components the Hyades Travellers Foundation's colours:
+ *   1. the accent tokens become teal, so everything the AGT theme draws in orange or red is teal;
+ *   2. the base rules that hard-code the AGT red or orange (glows, field borders, the page background) are
+ *      repeated with teal;
+ *   3. red stays where it means danger or an error, through --htf-danger.
+ * Magenta (--htf-magenta) is a sparing second accent: the History App panel, and later Major-significance badges.
+ * server/test/assets.test.ts lists every base selector this file overrides, so a new spec version's base stylesheet
+ * is reviewed against them.
+ */
+
+:root {
+  color: #4fd1c5;
+  --agt-orange: #4fd1c5;      /* teal: text accent, links, focus ring; 10.6:1 on --bg */
+  --agt-red-orange: #0f766e;  /* dark teal: primary buttons, scrollbar; white text on it is 5.5:1 */
+  --agt-red: #2dd4bf;         /* teal: borders of primary and selected elements */
+  --line: rgba(45, 212, 191, 0.22);
+  --line-strong: rgba(45, 212, 191, 0.55);
+  --htf-danger: #ff0500;      /* danger and errors keep the AGT red */
+  --htf-danger-line: rgba(255, 5, 0, 0.55);
+  --htf-magenta: #e05aa8;     /* sparing second accent from the HTF logo; 5.8:1 on --bg */
+}
+
+body {
+  background:
+    radial-gradient(circle at 8% 12%, rgba(45, 212, 191, 0.09), transparent 24rem),
+    radial-gradient(circle at 91% 32%, rgba(224, 90, 168, 0.05), transparent 28rem),
+    var(--bg);
+}
+
+body::before {
+  background-image:
+    linear-gradient(rgba(79, 209, 197, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 209, 197, 0.018) 1px, transparent 1px);
+}
+
+.button:hover:not(:disabled) {
+  background: rgba(45, 212, 191, 0.12);
+  box-shadow: 0 0 16px rgba(45, 212, 191, 0.1);
+}
+
+.field > span {
+  color: rgba(79, 209, 197, 0.78);
+}
+
+.field input,
+.field select,
+.field textarea {
+  border-color: rgba(45, 212, 191, 0.3);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  box-shadow: 0 0 15px rgba(45, 212, 191, 0.16);
+}
+
+/* Red again where it means an error or danger. */
+.field [aria-invalid='true'] {
+  border-color: var(--htf-danger);
+}
+
+.admin-notice.danger {
+  border-color: var(--htf-danger-line);
+}

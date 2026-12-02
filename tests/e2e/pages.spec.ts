@@ -22,10 +22,25 @@ test.describe('public page', () => {
     await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open the AGT History App' }).first()).toHaveAttribute('href', 'https://history.nms-agt.com/');
     await expect(page.getByRole('link', { name: 'Contact AGT Support' })).toHaveAttribute('href', 'https://www.nms-agt.com/support');
+    await expect(page.getByRole('link', { name: 'HTF website' })).toHaveAttribute('href', 'https://www.nms-htf.com/');
     const maintainer = page.getByRole('link', { name: 'Maintained by HTF Internal Records Division' });
     await expect(maintainer).toHaveAttribute('href', 'https://www.nms-htf.com/about/divisions/internal-records');
     await expect(maintainer).toHaveAttribute('rel', 'noopener noreferrer');
     await expectNoAxeViolations(page, '/');
+  });
+
+  test('wears the HTF theme: logo, brand, teal accents and the AGT subgroup line', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.brand-lockup img')).toHaveAttribute('src', '/HtfLogo-256.webp');
+    await expect(page.locator('.brand-name')).toHaveText('Hyades Travellers Foundation');
+    await expect(page.locator('.product-name')).toHaveText('Operations Log');
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon-64.webp');
+    await expect(page.getByText('A subgroup of the Alliance of Galactic Travellers')).toBeVisible();
+    const button = page.locator('.history-app-panel .button-primary');
+    await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+    await expect(page.locator('.history-app-panel')).toHaveCSS('border-top-color', 'rgb(224, 90, 168)');
+    const logo = await page.request.get('/HtfLogo-256.webp');
+    expect(logo.headers()['content-type']).toBe('image/webp');
   });
 
   test('passes axe with the settings dialog open, and changes the language', async ({ page }) => {
@@ -49,6 +64,7 @@ test.describe('admin dashboard', () => {
     await page.getByLabel('Password').fill('not the password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toContainText('The username or password is incorrect.');
+    await expect(page.getByRole('alert'), 'errors stay red in the HTF theme').toHaveCSS('color', 'rgb(255, 139, 134)');
     await page.getByLabel('Password').fill(E2E_ADMIN.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -76,16 +92,17 @@ test.describe('admin dashboard', () => {
       }
     });
 
-    test('the History App link and the maintainer credit follow the dashboard settings', async ({ page }) => {
+    test('the History App link, the HTF website link and the maintainer credit follow the dashboard settings', async ({ page }) => {
       const headers = { 'x-agt-request': '1' };
       const set = (values: Record<string, unknown>) => page.request.put('/api/admin/settings', { headers, data: { values } });
-      expect((await set({ 'site.historyAppUrl': 'https://history.example.org/', 'site.maintainerName': '' })).status()).toBe(200);
+      expect((await set({ 'site.historyAppUrl': 'https://history.example.org/', 'site.maintainerName': '', 'site.htfUrl': 'https://htf.example.org/' })).status()).toBe(200);
       try {
         await page.goto('/');
         await expect(page.getByRole('link', { name: 'Open the AGT History App' }).first()).toHaveAttribute('href', 'https://history.example.org/');
         await expect(page.getByText(/Maintained by/)).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'HTF website' })).toHaveAttribute('href', 'https://htf.example.org/');
       } finally {
-        expect((await set({ 'site.historyAppUrl': null, 'site.maintainerName': null })).status()).toBe(200);
+        expect((await set({ 'site.historyAppUrl': null, 'site.maintainerName': null, 'site.htfUrl': null })).status()).toBe(200);
       }
     });
   });

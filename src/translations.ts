@@ -15,14 +15,17 @@ export const LOCALES = [
 export type Locale = (typeof LOCALES)[number]['value'];
 
 const COMMON_TRANSLATIONS = {
-  brandName: 'Alliance of Galactic Travellers',
+  brandName: 'Hyades Travellers Foundation',
   productName: 'HTF Operations Log',
+  productLockup: 'Operations Log',
   pageHeading: 'HTF Operations Log',
   historyApp: 'AGT History App',
 } as const;
 
 const english = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF website',
+  agtSubgroup: 'A subgroup of the Alliance of Galactic Travellers',
   'error.invalid_request': 'The request is invalid.',
   'error.validation_failed': 'Some fields need attention.',
   'error.unknown_setting': 'This setting cannot be changed from the dashboard.',
@@ -100,6 +103,8 @@ export type Translations = {
 
 const french: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Site de la HTF',
+  agtSubgroup: 'Un sous-groupe de l’Alliance of Galactic Travellers',
   'error.invalid_request': 'La requête n’est pas valide.',
   'error.validation_failed': 'Certains champs doivent être corrigés.',
   'error.unknown_setting': 'Ce paramètre ne peut pas être modifié depuis le tableau de bord.',
@@ -173,6 +178,8 @@ const french: Translations = {
 
 const german: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF-Website',
+  agtSubgroup: 'Eine Untergruppe der Alliance of Galactic Travellers',
   'error.invalid_request': 'Die Anfrage ist ungültig.',
   'error.validation_failed': 'Einige Felder müssen korrigiert werden.',
   'error.unknown_setting': 'Diese Einstellung kann nicht im Dashboard geändert werden.',
@@ -246,6 +253,8 @@ const german: Translations = {
 
 const spanish: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Sitio web de la HTF',
+  agtSubgroup: 'Un subgrupo de la Alliance of Galactic Travellers',
   'error.invalid_request': 'La solicitud no es válida.',
   'error.validation_failed': 'Algunos campos necesitan corrección.',
   'error.unknown_setting': 'Este ajuste no se puede cambiar desde el panel.',
@@ -319,6 +328,8 @@ const spanish: Translations = {
 
 const portuguese: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Site da HTF',
+  agtSubgroup: 'Um subgrupo da Alliance of Galactic Travellers',
   'error.invalid_request': 'A solicitação é inválida.',
   'error.validation_failed': 'Alguns campos precisam de correção.',
   'error.unknown_setting': 'Esta configuração não pode ser alterada pelo painel.',
@@ -392,6 +403,8 @@ const portuguese: Translations = {
 
 const italian: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'Sito della HTF',
+  agtSubgroup: 'Un sottogruppo della Alliance of Galactic Travellers',
   'error.invalid_request': 'La richiesta non è valida.',
   'error.validation_failed': 'Alcuni campi devono essere corretti.',
   'error.unknown_setting': 'Questa impostazione non può essere modificata dalla dashboard.',
@@ -465,6 +478,8 @@ const italian: Translations = {
 
 const thai: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'เว็บไซต์ HTF',
+  agtSubgroup: 'กลุ่มย่อยของ Alliance of Galactic Travellers',
   'error.invalid_request': 'คำขอไม่ถูกต้อง',
   'error.validation_failed': 'มีบางช่องที่ต้องแก้ไข',
   'error.unknown_setting': 'ไม่สามารถเปลี่ยนการตั้งค่านี้จากแดชบอร์ดได้',
@@ -538,6 +553,8 @@ const thai: Translations = {
 
 const chinese: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF 网站',
+  agtSubgroup: 'Alliance of Galactic Travellers 的下属团体',
   'error.invalid_request': '请求无效。',
   'error.validation_failed': '部分字段需要修改。',
   'error.unknown_setting': '无法在控制台中更改此设置。',
@@ -611,6 +628,8 @@ const chinese: Translations = {
 
 const hindi: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF वेबसाइट',
+  agtSubgroup: 'Alliance of Galactic Travellers का एक उपसमूह',
   'error.invalid_request': 'अनुरोध अमान्य है।',
   'error.validation_failed': 'कुछ फ़ील्ड को ठीक करना होगा।',
   'error.unknown_setting': 'इस सेटिंग को डैशबोर्ड से नहीं बदला जा सकता।',
@@ -684,6 +703,8 @@ const hindi: Translations = {
 
 const japanese: Translations = {
   ...COMMON_TRANSLATIONS,
+  htfWebsite: 'HTF ウェブサイト',
+  agtSubgroup: 'Alliance of Galactic Travellers のサブグループ',
   'error.invalid_request': 'リクエストが無効です。',
   'error.validation_failed': '修正が必要な項目があります。',
   'error.unknown_setting': 'この設定はダッシュボードから変更できません。',

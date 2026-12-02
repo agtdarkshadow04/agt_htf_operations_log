@@ -10,6 +10,8 @@ export interface PublicSettings {
   /** The footer's "Maintained by" name; empty hides the credit. */
   maintainerName: string;
   maintainerUrl: string;
+  /** The main HTF website (`site.htfUrl`). */
+  htfUrl: string;
 }
 
 export interface Page<T> {
