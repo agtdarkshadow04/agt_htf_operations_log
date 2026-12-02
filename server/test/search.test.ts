@@ -146,4 +146,22 @@ describe('search and filters (#13)', () => {
     assert.deepEqual(Object.keys(years[0].logs[0]).sort(), ['endDate', 'eventType', 'id', 'significance', 'startDate', 'title']);
     assert.ok(!JSON.stringify(years).includes('Academy draft'));
   });
+
+  it('counts published logs by year, event type, significance, region and reporting traveller (#18)', async () => {
+    const { test } = await world();
+    const response = await test.app.inject({ method: 'GET', url: '/api/logs/stats' });
+    assert.equal(response.statusCode, 200);
+    const stats = response.json();
+    assert.equal(stats.total, 3, 'the submitted log is not counted');
+    assert.deepEqual(stats.years, [{ key: '2026', count: 2 }, { key: '2025', count: 1 }]);
+    // Every event type and significance, in their lists' order, with 0 for none.
+    assert.equal(stats.eventTypes.length, 15);
+    assert.deepEqual(stats.eventTypes.filter((row: { count: number }) => row.count > 0),
+      [{ key: 'Base', count: 1 }, { key: 'Expedition', count: 1 }, { key: 'Embassy', count: 1 }]);
+    assert.deepEqual(stats.significances.map((row: { key: string }) => row.key), ['Major', 'Minor', 'Low', 'Event Detail', 'Insignificant']);
+    assert.deepEqual(stats.significances.map((row: { count: number }) => row.count), [1, 1, 1, 0, 0]);
+    // Regions ignoring case (Oimudumu twice), the most frequent first; reporting travellers only.
+    assert.deepEqual(stats.regions, { rows: [{ key: 'Oimudumu', count: 2 }, { key: 'Sea of Zehkovs', count: 1 }], distinct: 2 });
+    assert.deepEqual(stats.travellers, { rows: [{ key: 'Fulgre', count: 1 }, { key: 'IGravemind', count: 1 }, { key: 'Kalda', count: 1 }], distinct: 3 });
+  });
 });

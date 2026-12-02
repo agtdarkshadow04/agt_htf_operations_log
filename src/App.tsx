@@ -7,6 +7,7 @@ import { emptyFilters, feedHref, filtersFromSearch, nameFilters, namePageOf } fr
 import type { LogFilters, NamePage } from './lib/logSearch';
 import { NameRecord } from './components/NameRecord';
 import { TimelinePage } from './components/TimelinePage';
+import { StatsPage } from './components/StatsPage';
 import type { PageName } from './lib/logView';
 import { getMemberLogCounts, getMemberSession } from './lib/memberApi';
 import { loadSettings, resolveTimeZone, saveSettings } from './lib/settings';
@@ -100,13 +101,15 @@ function App() {
   }, []);
 
   /** Opens a traveller's or a civilization's page (#14): the feed of their logs under their record. */
-  const openName = useCallback((name: NamePage) => {
-    window.history.pushState(null, '', feedHref(nameFilters(name)));
+  /** Opens the feed with these filters from any page: a search, or a name's page (#14), or a statistics row (#18). */
+  const openSearch = useCallback((next: LogFilters) => {
+    window.history.pushState(null, '', feedHref(next));
     setLogId(null);
     setPage(null);
-    setFilters(nameFilters(name));
+    setFilters(next);
     window.scrollTo(0, 0);
   }, []);
+  const openName = useCallback((name: NamePage) => openSearch(nameFilters(name)), [openSearch]);
   const namePage = namePageOf(filters);
 
   /** Opens one of the `?page=` pages (FE-4). */
@@ -320,7 +323,9 @@ function App() {
           </nav>
         )}
         <div role="status" className="member-status">{status && <p className="success-note">{status}</p>}</div>
-        {page === 'timeline' ? (
+        {page === 'stats' ? (
+          <StatsPage translations={translations} onSearch={openSearch} />
+        ) : page === 'timeline' ? (
           <TimelinePage locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onOpen={openLog} />
         ) : (page === 'write' || page === 'my-logs' || page === 'review') && member === undefined ? (
           <p className="loading-note" role="status">{translations.loadingLogs}</p>
@@ -359,9 +364,12 @@ function App() {
               <section className="intro" aria-labelledby="page-heading">
                 <h1 id="page-heading" ref={pageHeadingRef} tabIndex={-1}>{translations.pageHeading}</h1>
                 <p>{translations.pageIntro}</p>
-                <p>
+                <p className="intro-links">
                   <a className="button button-secondary" href={pageHref('timeline')} onClick={(event) => followLink(event, () => openPage('timeline'))}>
                     {translations.openTimeline}
+                  </a>
+                  <a className="button button-secondary" href={pageHref('stats')} onClick={(event) => followLink(event, () => openPage('stats'))}>
+                    {translations.statistics}
                   </a>
                 </p>
               </section>

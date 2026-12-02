@@ -107,6 +107,21 @@ export const LogListQuery = Type.Object({
   to: FeedFilter('Logs that start on or before this date, `YYYY-MM-DD`.', 10),
 }, { additionalProperties: false });
 
+const StatRowSchema = Type.Object({ key: Type.String(), count: Type.Integer() });
+const StatTopSchema = Type.Object({
+  rows: Type.Array(StatRowSchema, { description: 'The most frequent first, at most 25.' }),
+  distinct: Type.Integer({ description: 'How many different values there are in all.' }),
+});
+
+export const LogStatsSchema = Type.Object({
+  total: Type.Integer({ description: 'Published logs.' }),
+  years: Type.Array(StatRowSchema, { description: 'By the year of the start date, newest first.' }),
+  eventTypes: Type.Array(StatRowSchema, { description: 'Every event type, in the History App\'s order, with 0 for none.' }),
+  significances: Type.Array(StatRowSchema, { description: 'Every significance, from Major down, with 0 for none.' }),
+  regions: StatTopSchema,
+  travellers: Type.Object({ ...StatTopSchema.properties }, { description: 'Reporting travellers.' }),
+});
+
 const TimelineEntrySchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
   title: Type.String(),
