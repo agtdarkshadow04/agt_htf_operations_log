@@ -125,3 +125,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Statistics page** ([#18](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/18)): `?page=stats`
   counts published logs per year, significance, event type, region and reporting traveller in tables, each row
   linking to its logs. `GET /api/logs/stats` returns the counts.
+- **Duplicate-log notice** ([#19](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/19)): saving a
+  log returns a non-blocking notice (`duplicate_title`, `duplicate_date_system`) when another log has the same title,
+  or the same start date and system, naming it; only logs the writer may see are compared.

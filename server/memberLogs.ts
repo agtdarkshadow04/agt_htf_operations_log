@@ -6,7 +6,7 @@
 import type { AdminMember } from '../src/lib/api';
 import { fieldError } from '../src/lib/errors';
 import type { FieldError } from '../src/lib/errors';
-import { MAX_NOTE_LENGTH, allowedLogActions, canSeeLog, canSetReportingTraveller } from '../src/lib/logRules';
+import { MAX_NOTE_LENGTH, allowedLogActions, canSeeLog, canSetReportingTraveller, isReviewer } from '../src/lib/logRules';
 import type { LogActionName, LogStatus, LogViewer } from '../src/lib/logRules';
 import { parseUploadUrl } from '../src/lib/uploads';
 import { isUuidV4, validateLogInput } from '../src/lib/validation';
@@ -158,7 +158,22 @@ export class LogService {
     const result = validateLogInput(input, { draft });
     if (!result.ok) validation(result.errors);
     this.checkUploads(actor, result.value.images, current);
-    return { content: toContent(result.value), notices: result.notices };
+    return { content: toContent(result.value), notices: [...result.notices, ...this.duplicateNotices(actor, result.value, current)] };
+  }
+
+  /**
+   * Non-blocking notices when another log the actor may see looks like the same event (#19): the same title, or the
+   * same start date and system. They catch double submissions, as the form era had; saving goes ahead either way.
+   */
+  private duplicateNotices(actor: LogActor, log: { title: string; startDate: string; system: string }, current?: MemberLogRecord): FieldError[] {
+    const viewer = viewerOf(actor);
+    const similar = repo.similarLogs(this.db, { id: current?.id ?? null, ...log }, {
+      memberId: viewer.kind === 'member' ? viewer.id : null, reviewer: isReviewer(viewer),
+    });
+    return [
+      ...(similar.sameTitle ? [fieldError('title', 'duplicate_title', 'The title', { title: similar.sameTitle.title })] : []),
+      ...(similar.sameDateAndSystem ? [fieldError('startDate', 'duplicate_date_system', 'The start date', { title: similar.sameDateAndSystem.title })] : []),
+    ];
   }
 
   /**

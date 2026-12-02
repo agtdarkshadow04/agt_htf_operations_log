@@ -445,6 +445,10 @@ logs waiting for review. The server sends no email, so these numbers are how you
   new log is a **draft**: it is saved on the server a moment after you stop typing (or with **Save draft**), and only
   you can see it. A draft may be incomplete; **Submit for review** checks every field. A Traveller's logs always carry
   their own Traveller name as the Reporting Traveller; Archivists may set any name, to file a log on someone's behalf.
+- **Possible duplicates.** When a log has the same title as another log, or the same start date and system, the
+  write form says so and names the other log, to catch the same event being reported twice. It is only a notice:
+  the log saves either way. It compares only with logs you may see (published logs and your own; for Archivists, also
+  the logs in review), so it never reveals another member's draft.
 - **My logs** (`/?page=my-logs`) lists your logs with their status. Until a log is published you can edit it, withdraw
   it from review back to your drafts, and delete it. When an Archivist asks for changes or rejects a log, their note is
   shown here; edit the log and **Resubmit** it.
