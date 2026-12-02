@@ -391,8 +391,15 @@ The home page (`/`) is the public feed of published operations logs, newest star
 more logs** loads the next page). Each card shows the significance and event type, the date and its AGT stardate,
 where it happened (galaxy › region › system › planet), the start of the text and the reporting traveller. A log opens
 on its own page, with an address you can share: `/?log=<id>`. It shows the full text, the images with their captions
-and credits, the galactic coordinates, the travellers and civilizations it mentions, its links, and a link to the AGT
-History App.
+and credits, the galactic coordinates, the travellers and civilizations it mentions, its links, and **Open in the AGT
+History App**.
+
+**Search and filters.** Above the feed, **Search the logs** finds words in the titles, texts, places and names; the
+start of a word is enough (`acad` finds "Academy"), and every word must match. **Filters** narrow the feed by event type,
+significance, galaxy, region, system (ignoring case), a traveller who reported or is mentioned in the log, a
+civilization it mentions, and a range of start dates; the name fields suggest the names the published logs use. All of
+it combines and lives in the address, for example `/?q=academy&galaxy=Hyades&from=2026-01-01`, so a search can be
+shared or bookmarked and **Back** returns to the previous one. **Clear search and filters** shows the whole feed again.
 
 A log has the fields of the Google Form, with these rules (shared by the server and, later, the form):
 
@@ -411,8 +418,10 @@ A log has the fields of the Google Form, with these rules (shared by the server 
 Titles, names, captions and credits may not start with `=`, so the published CSV never carries a spreadsheet formula.
 The significance and event type are stored and published in English and shown translated.
 
-The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`) and
-`GET /api/logs/{id}`; both return public fields only.
+The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`, with the same search
+and filter parameters as the address: `q`, `eventType`, `significance`, `galaxy`, `region`, `system`, `traveller`,
+`civilization`, `from`, `to`, and the number of matching logs in `total`), `GET /api/logs/facets` (the regions, systems,
+travellers and civilizations the published logs name) and `GET /api/logs/{id}`; all return public fields only.
 
 ### Writing and review
 

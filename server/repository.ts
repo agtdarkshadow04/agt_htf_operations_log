@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { AdminMember, ApiLog, ApiLogImage, AuthSource, MemberRole, MemberSession } from '../src/lib/api';
 import { normalizeName, splitNames } from '../src/lib/logFields';
 import { parseUploadUrl } from '../src/lib/uploads';
+import { emptyFilters, ftsQuery } from '../src/lib/logSearch';
+import type { LogFilters } from '../src/lib/logSearch';
 import type { UploadExtension, UploadMimeType } from '../src/lib/uploads';
 import type { CsvLog } from '../src/lib/processedLogsCsv';
 import type { Db } from './db';
@@ -481,21 +483,70 @@ export function getPublishedLog(db: Db, id: string): ApiLog | null {
 export interface LogFeedPosition { startDate: string; id: string }
 
 /**
- * Published logs, newest start date first, the ID as the unique tie-breaker, so pages never shift while new logs are
- * published (API-8). Returns one page and the position after it, or null on the last page.
+ * The conditions of the feed's filters (#13), all combined: an FTS5 match over the title, text, places and names; event
+ * type and significance; galaxy, region and system ignoring case; a traveller who reported or is mentioned, or a
+ * civilization, by normalized name; and a range of start dates. Parameterized throughout (SRV-4).
  */
-export function listPublishedLogs(db: Db, options: { limit: number; after: LogFeedPosition | null }):
-  { items: ApiLog[]; next: LogFeedPosition | null } {
+function filterConditions(filters: LogFilters): { sql: string; params: (string | number)[] } {
+  const where = ["status = 'published'"];
+  const params: (string | number)[] = [];
+  const match = ftsQuery(filters.q);
+  if (filters.q.trim() && !match) where.push('0');
+  if (match) { where.push('id IN (SELECT log_id FROM logs_fts WHERE logs_fts MATCH ?)'); params.push(match); }
+  if (filters.eventType) { where.push('event_type = ?'); params.push(filters.eventType); }
+  if (filters.significance) { where.push('significance = ?'); params.push(filters.significance); }
+  for (const [column, value] of [['galaxy', filters.galaxy], ['region', filters.region], ['system', filters.system]] as const) {
+    if (value) { where.push(`trim(${column}) = ? COLLATE NOCASE`); params.push(value.trim()); }
+  }
+  if (filters.traveller) {
+    where.push("id IN (SELECT log_id FROM log_names WHERE kind IN ('reporting_traveller', 'mentioned_traveller') AND normalized_name = ?)");
+    params.push(normalizeName(filters.traveller));
+  }
+  if (filters.civilization) {
+    where.push("id IN (SELECT log_id FROM log_names WHERE kind = 'civilization' AND normalized_name = ?)");
+    params.push(normalizeName(filters.civilization));
+  }
+  if (filters.from) { where.push('start_date >= ?'); params.push(filters.from); }
+  if (filters.to) { where.push('start_date <= ?'); params.push(filters.to); }
+  return { sql: where.join(' AND '), params };
+}
+
+/**
+ * Published logs that match the filters, newest start date first, the ID as the unique tie-breaker, so pages never
+ * shift while new logs are published (API-8). Returns one page, the position after it (null on the last page) and how
+ * many logs match in all.
+ */
+export function listPublishedLogs(db: Db, options: { limit: number; after: LogFeedPosition | null; filters?: LogFilters }):
+  { items: ApiLog[]; next: LogFeedPosition | null; total: number } {
+  const { sql, params } = filterConditions(options.filters ?? emptyFilters());
+  const total = (db.prepare(`SELECT count(*) AS n FROM logs WHERE ${sql}`).get(...params) as { n: number }).n;
   const rows = (options.after
-    ? db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE status = 'published' AND (start_date < ? OR (start_date = ? AND id < ?))
-        ORDER BY start_date DESC, id DESC LIMIT ?`).all(options.after.startDate, options.after.startDate, options.after.id, options.limit + 1)
-    : db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE status = 'published' ORDER BY start_date DESC, id DESC LIMIT ?`)
-      .all(options.limit + 1)) as LogRow[];
+    ? db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE ${sql} AND (start_date < ? OR (start_date = ? AND id < ?))
+        ORDER BY start_date DESC, id DESC LIMIT ?`).all(...params, options.after.startDate, options.after.startDate, options.after.id, options.limit + 1)
+    : db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE ${sql} ORDER BY start_date DESC, id DESC LIMIT ?`)
+      .all(...params, options.limit + 1)) as LogRow[];
   const page = rows.slice(0, options.limit);
   const last = page[page.length - 1];
   return {
     items: page.map((row) => toApiLog(db, row)),
     next: rows.length > options.limit && last ? { startDate: last.start_date, id: last.id } : null,
+    total,
+  };
+}
+
+/** What the published logs name, for the search form's suggestions (#13): each list sorted, without duplicates. */
+export function publishedLogFacets(db: Db): { regions: string[]; systems: string[]; travellers: string[]; civilizations: string[] } {
+  // Places as the filter matches them, ignoring case: one spelling of each.
+  const column = (name: 'region' | 'system') => (db.prepare(`SELECT min(trim(${name})) AS value FROM logs
+    WHERE status = 'published' AND trim(${name}) <> '' GROUP BY lower(trim(${name})) ORDER BY value COLLATE NOCASE LIMIT 1000`).all() as { value: string }[]).map((row) => row.value);
+  const names = (kinds: string[]) => (db.prepare(`SELECT min(log_names.name) AS value FROM log_names JOIN logs ON logs.id = log_names.log_id
+    WHERE logs.status = 'published' AND log_names.kind IN (${kinds.map(() => '?').join(', ')})
+    GROUP BY log_names.normalized_name ORDER BY value COLLATE NOCASE LIMIT 1000`).all(...kinds) as { value: string }[]).map((row) => row.value);
+  return {
+    regions: column('region'),
+    systems: column('system'),
+    travellers: names(['reporting_traveller', 'mentioned_traveller']),
+    civilizations: names(['civilization']),
   };
 }
 

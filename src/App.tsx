@@ -3,6 +3,8 @@ import type { MemberLogCounts, MemberSession, PublicSettings } from './lib/api';
 import { roleAtLeast } from './lib/api';
 import { apiRequest } from './lib/client';
 import { logHref, logIdFromSearch, pageFromSearch, pageHref, pageIdFromSearch } from './lib/logView';
+import { emptyFilters, feedHref, filtersFromSearch } from './lib/logSearch';
+import type { LogFilters } from './lib/logSearch';
 import type { PageName } from './lib/logView';
 import { getMemberLogCounts, getMemberSession } from './lib/memberApi';
 import { loadSettings, resolveTimeZone, saveSettings } from './lib/settings';
@@ -45,6 +47,8 @@ function App() {
   const [status, setStatus] = useState('');
   /** The log a page is about (`?page=write&id=`). */
   const [pageId, setPageId] = useState(() => pageIdFromSearch(window.location.search));
+  /** The feed's search and filters, kept in the address bar (#13, FE-4). */
+  const [filters, setFilters] = useState<LogFilters>(() => filtersFromSearch(window.location.search));
   /** A status message handed to the next page, e.g. "Submitted for review." on My logs. */
   const [pageMessage, setPageMessage] = useState('');
   /** The header badges (#9): logs waiting for the member, and for Archivists the review queue. */
@@ -61,6 +65,7 @@ function App() {
       setLogId(logIdFromSearch(window.location.search));
       setPage(pageFromSearch(window.location.search));
       setPageId(pageIdFromSearch(window.location.search));
+      setFilters(filtersFromSearch(window.location.search));
       setPageMessage('');
     };
     window.addEventListener('popstate', follow);
@@ -79,6 +84,13 @@ function App() {
     returnedToFeed.current = true;
     setLogId(null);
     setPage(null);
+    setFilters(emptyFilters());
+  }, []);
+
+  /** Searches the feed: a new address, so the search can be shared and Back returns to the previous one (#13). */
+  const searchFeed = useCallback((next: LogFilters) => {
+    window.history.pushState(null, '', feedHref(next));
+    setFilters(next);
   }, []);
 
   /** Opens one of the `?page=` pages (FE-4). */
@@ -326,7 +338,7 @@ function App() {
               </section>
             )}
 
-            <LogFeed locale={settings.locale} translations={translations} onOpen={openLog} />
+            <LogFeed locale={settings.locale} translations={translations} onOpen={openLog} filters={filters} onSearch={searchFeed} />
           </>
         )}
       </main>

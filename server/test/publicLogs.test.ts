@@ -118,6 +118,6 @@ describe('GET /api/logs', () => {
     }
     seedLog(test, { status: 'draft', publishedAt: null });
     // Unknown parameters are dropped, never obeyed: a status filter cannot reveal unpublished logs.
-    assert.deepEqual((await test.app.inject({ method: 'GET', url: '/api/logs?status=draft' })).json(), { items: [], nextCursor: null });
+    assert.deepEqual((await test.app.inject({ method: 'GET', url: '/api/logs?status=draft' })).json(), { items: [], nextCursor: null, total: 0 });
   });
 });
