@@ -30,3 +30,13 @@ describe('log view helpers', () => {
     assert.equal(logIdFromSearch(''), null);
   });
 });
+
+describe('pages (FE-4)', () => {
+  it('reads and writes ?page=login', async () => {
+    const { pageFromSearch, pageHref } = await import('./logView');
+    assert.equal(pageHref('login'), '?page=login');
+    assert.equal(pageFromSearch('?page=login'), 'login');
+    assert.equal(pageFromSearch('?page=other'), null);
+    assert.equal(pageFromSearch(''), null);
+  });
+});

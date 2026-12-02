@@ -13,6 +13,8 @@ import { fieldError } from '../src/lib/errors';
 import type { FieldError } from '../src/lib/errors';
 import type { PublicSettings } from '../src/lib/api';
 import { registerAdminRoutes } from './adminRoutes';
+import { iamStatus } from './iam';
+import { registerMemberRoutes } from './memberRoutes';
 import { registerAuthentication } from './authentication';
 import { auditFailure, registerAudit, setAudit } from './audit';
 import type { AppContext } from './context';
@@ -67,6 +69,7 @@ export function publicSettings(context: AppContext): PublicSettings {
     maintainerName: setting(context, 'site.maintainerName'),
     maintainerUrl: setting(context, 'site.maintainerUrl'),
     htfUrl: setting(context, 'site.htfUrl'),
+    iam: { signIn: iamStatus(context).available },
   };
 }
 
@@ -330,6 +333,7 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   });
 
   await app.register(async (admin) => registerAdminRoutes(admin, context));
+  registerMemberRoutes(app, context);
 
   // ------------------------------------------------------------- built SPA
 

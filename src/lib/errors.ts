@@ -12,6 +12,8 @@ export const ERROR_CODES = [
   'unauthorized', 'invalid_credentials', 'invalid_setup_password', 'csrf', 'not_found',
   'defined_in_config', 'conflict', 'setup_complete', 'file_too_large', 'field_too_large', 'multipart_required',
   'archive_rejected', 'rate_limited', 'internal', 'setup_password_missing', 'maintenance',
+  // Members and AGT sign-in (spec §9.4, §9.5).
+  'forbidden', 'managed_by_iam', 'iam_disabled', 'iam_unavailable', 'iam_bad_gateway', 'iam_timeout', 'app_access_denied',
   // App-specific.
   'unexpected_file',
 ] as const;
@@ -25,6 +27,8 @@ export const FIELD_CODES = [
   'duplicate', 'mismatch', 'same_as_setup_password',
   // App-specific: operations logs (src/lib/validation.ts).
   'end_before_start', 'starts_with_equals', 'word_count',
+  // AGT sign-in (IAM-5).
+  'email_not_allowed',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number] | (typeof ADMIN_ERROR_CODES)[number];

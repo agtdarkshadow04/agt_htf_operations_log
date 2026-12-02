@@ -36,6 +36,68 @@ export function safeHttpUrl(value: string): string | null {
   }
 }
 
+// ------------------------------------------------------------------ members (spec §9.4, §9.5; #6)
+
+export const MEMBER_LIMITS = {
+  username: { min: 3, max: 64 },
+  password: { min: 12, max: 1024 },
+  /** A Traveller name is a log's Reporting Traveller, so it has the same limit. */
+  displayName: { max: 100 },
+  /** AGT IAM's Traveller Name and password (IAM-6). */
+  iam: { max: 42 },
+} as const;
+
+const MEMBER_USERNAME = /^[a-z0-9_.-]{3,64}$/;
+const lengthOf = (value: string) => [...value].length;
+
+/** Sign-in and the Members tab trim a username and lowercase it (MEM-3). */
+export const normalizeMemberUsername = (username: string): string => username.trim().toLowerCase();
+
+/** A local member's username (MEM-3): after trimming and lowercasing, `^[a-z0-9_.-]{3,64}$`. */
+export function memberUsernameError(username: string, field = 'username'): FieldError | null {
+  const value = normalizeMemberUsername(username);
+  const { min, max } = MEMBER_LIMITS.username;
+  if (!value) return fieldError(field, 'required', 'The username');
+  if (value.length < min) return fieldError(field, 'too_short', 'The username', { min });
+  if (value.length > max) return fieldError(field, 'too_long', 'The username', { max });
+  if (!MEMBER_USERNAME.test(value)) return fieldError(field, 'invalid_format', 'The username');
+  return null;
+}
+
+/** A member's new password: 12–1024 characters (AUTH-3). */
+export function newPasswordError(password: string, field = 'password'): FieldError | null {
+  const length = lengthOf(password);
+  const { min, max } = MEMBER_LIMITS.password;
+  if (!length) return fieldError(field, 'required', 'The password');
+  if (length < min) return fieldError(field, 'too_short', 'The password', { min });
+  if (length > max) return fieldError(field, 'too_long', 'The password', { max });
+  return null;
+}
+
+/** A local member's Traveller name, trimmed: 1–100 characters, not starting with `=` (it goes into the CSV). */
+export function displayNameError(displayName: string, field = 'displayName'): FieldError | null {
+  const value = displayName.trim();
+  if (!value) return fieldError(field, 'required', 'The Traveller name');
+  if (lengthOf(value) > MEMBER_LIMITS.displayName.max) return fieldError(field, 'too_long', 'The Traveller name', { max: MEMBER_LIMITS.displayName.max });
+  if (value.startsWith('=')) return fieldError(field, 'starts_with_equals', 'The Traveller name');
+  return null;
+}
+
+/**
+ * AGT sign-in's Traveller Name or password (IAM-6): 1–42 code points, no control characters (so no CR or LF). Never
+ * trimmed: the values go to AGT IAM unchanged.
+ */
+export function iamCredentialError(value: string, field: 'travellerName' | 'password'): FieldError | null {
+  const label = field === 'travellerName' ? 'The Traveller Name' : 'The password';
+  if (!value) return fieldError(field, 'required', label);
+  if (lengthOf(value) > MEMBER_LIMITS.iam.max) return fieldError(field, 'too_long', label, { max: MEMBER_LIMITS.iam.max });
+  if (/\p{Cc}/u.test(value)) return fieldError(field, 'invalid_format', label);
+  return null;
+}
+
+/** The errors among several checks. */
+export const errorsOf = (...errors: (FieldError | null)[]): FieldError[] => errors.filter((error): error is FieldError => error !== null);
+
 // ------------------------------------------------------------------ operations logs (docs/PLAN.md §4)
 
 

@@ -11,15 +11,16 @@ explore HTF history, and this app links to it throughout.
 It runs completely locally, with **Docker Compose** or as a **systemd service** on Ubuntu/Debian: a Fastify server
 with a SQLite database serves the public pages and an admin dashboard.
 
-> **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (settings, logs, backup &
-> restore), the public feed and log pages with their links to the History App, the published CSV, and deployment.
-> Members, writing and review and the sheet import arrive step by step; see the
+> **Status: 0.1.0, in development.** This version has first-run setup, the admin dashboard (members, settings, logs,
+> the sheet import, backup & restore), the public feed and log pages with their links to the History App, the
+> published CSV, member accounts with optional AGT sign-in, and deployment. Writing and review arrive next; see the
 > [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
 It wears the HTF colours, teal with a touch of magenta, on the standard AGT layout.
 
-- No cloud services, no third-party CDNs, and no outbound requests from the server.
+- No cloud services, no third-party CDNs, and no outbound requests from the server, except to AGT IAM while
+  [AGT sign-in](#agt-sign-in) is on (it is off by default).
 - All data lives in one data directory: a Docker volume, or `/var/lib/agt-htf-operations-log` for a local installation.
 
 ## Contents
@@ -28,6 +29,8 @@ It wears the HTF colours, teal with a touch of magenta, on the standard AGT layo
 - [First run](#first-run)
 - [Configuration reference](#configuration-reference)
 - [Admin dashboard](#admin-dashboard)
+- [Members](#members)
+- [AGT sign-in](#agt-sign-in)
 - [Operations logs](#operations-logs)
 - [Backup & restore](#backup--restore)
 - [Logs](#logs)
@@ -226,6 +229,7 @@ Configuration comes from three places:
 | Variable | Set by | Purpose |
 | --- | --- | --- |
 | `AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD` | You, in `.env` | First-run setup only (see [First run](#first-run)). At most 1024 characters: while no admin exists, a longer value stops the server. |
+| `AGT_HTF_OPERATIONS_LOG_IAM_API_KEY` | You, in `.env` | The API key of the App ID that `iam.appId` names, for [AGT sign-in](#agt-sign-in). Sent only to `iam.baseUrl`; never logged or returned. |
 | `AGT_HTF_OPERATIONS_LOG_CONFIG_FILE` | `Dockerfile` / systemd unit | Path of `config.yaml` (default `./config.yaml`). |
 | `AGT_HTF_OPERATIONS_LOG_SERVER_HOST` | `Dockerfile` | Listen address when `server.host` is not in `config.yaml`. The Docker image sets `0.0.0.0`. |
 | `AGT_HTF_OPERATIONS_LOG_STATIC_DIR` | Development only | Override path to the built `dist/`. |
@@ -255,11 +259,16 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `storage.uploadsDir` | `uploads` | Uploaded files, relative to `dataDir`. |
 | `storage.backupsDir` | `backups` | Automatic pre-restore backups and temporary files, relative to `dataDir`. |
 | `storage.logDatabaseFile` | `logs.sqlite` | Log store (server log and audit log), relative to `dataDir`. Never part of a backup. |
-| `session.ttlHours` | `12` | Admin session lifetime. |
+| `session.ttlHours` | `12` | Admin and member session lifetime. |
 | `session.secureCookie` | `auto` | `auto` marks the cookie `Secure` for HTTPS requests; `true`/`false` force it. |
-| `rateLimits.login` | `max: 10`, `windowMinutes: 15` | Sign-in and password-change attempts per client. |
+| `rateLimits.login` | `max: 10`, `windowMinutes: 15` | Sign-in and password-change attempts per client; the Admin's sign-in, the member sign-in, AGT sign-in and each password change count separately. |
 | `rateLimits.setup` | `max: 10`, `windowMinutes: 15` | First-run setup attempts per client. |
 | `rateLimits.adminUploads` | `max: 120`, `windowMinutes: 15` | Admin uploads per client: sheet imports (previews included). |
+| `iam.baseUrl` | none | AGT IAM's address: `https://`, or `http://` only to a loopback host; no credentials, query or fragment. |
+| `iam.appId` | none | The App ID registered for this app in AGT IAM. |
+| `iam.timeoutSeconds` | `10` | How long to wait for AGT IAM's answer (1–60). |
+| `iam.defaultRole` | `Traveller` | The role of an AGT IAM tier `iam.roleMap` does not list. |
+| `iam.roleMap` | `{}` | AGT IAM tier → role (`Traveller` or `Archivist`), as AGT IAM sends the tier, case included. See [AGT sign-in](#agt-sign-in). |
 
 ### Keys that can also be set in the dashboard
 
@@ -271,6 +280,7 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `site.maintainerName` | `HTF Internal Records Division` | The footer's "Maintained by" credit. An empty value hides it. |
 | `site.maintainerUrl` | `https://www.nms-htf.com/about/divisions/internal-records` | Link of the maintainer credit. |
 | `site.htfUrl` | `https://www.nms-htf.com` | The main HTF website, linked from the footer. |
+| `iam.enabled` | `false` | [AGT sign-in](#agt-sign-in). Turning it off signs every AGT member out. |
 | `backup.maxZipBytes` | `209715200` | Maximum backup ZIP upload (200 MB). |
 | `backup.maxUncompressedBytes` | `1073741824` | Maximum total uncompressed ZIP size (zip-bomb protection). |
 | `backup.maxEntries` | `10000` | Maximum number of ZIP entries. |
@@ -283,12 +293,88 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 
 Open `/admin` and sign in. The dashboard has these tabs:
 
-- **Settings**: the dashboard-editable keys above. Keys defined in `config.yaml` are read-only.
+- **Members**: create, edit, deactivate and delete member accounts. See [Members](#members).
+- **Settings**: the dashboard-editable keys above. Keys defined in `config.yaml` are read-only. Under `iam.enabled`, it
+  shows whether AGT sign-in works and, if not, what is missing.
 - **Server log**: warnings, errors and other entries the server recorded by itself. A badge on the tab (red when there are errors) and a link in the header show new warnings and errors; opening the tab marks them as seen. See [Logs](#logs).
 - **Audit log**: what users did, read-only. See [Logs](#logs).
 - **Import**: bring in the logs of the HTF Google Sheet. See [Importing the Google Sheet](#importing-the-google-sheet).
 - **Backup & restore**: see below.
 - **Account**: change the admin password (other sessions are signed out).
+
+## Members
+
+Members sign in on the public site, with **Sign in** in the header (`/?page=login`). There are two roles:
+
+| Role | Can |
+| --- | --- |
+| **Traveller** | Write logs, always reported under their own Traveller name, and submit them for review (with writing and review, [#9](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/9)) |
+| **Archivist** | Everything a Traveller can, and review, publish, unpublish and edit any log |
+
+The Admin is not a member, and a member is never the Admin. There is no self-registration: you create **local
+members** in the **Members** tab, with a username (3–64 characters: `a`–`z`, digits, `.`, `_` and `-`; sign-in ignores
+case and surrounding spaces), a **Traveller name** (the Reporting Traveller of their logs), a role and a first password
+(at least 12 characters). **AGT members** are created by their first [AGT sign-in](#agt-sign-in).
+
+While signed in, a member's name and role are in the header; the account button opens their account: their details,
+**Change password** (local members; their other sessions are signed out), and **Sign out**.
+
+In the **Members** tab you can search members, change a local member's Traveller name, role and whether they are active,
+set their password, and delete them. Changing a role, deactivating a member and setting their password sign them out
+everywhere. Deleting a member signs them out and removes their account; their logs stay, with their Reporting
+Traveller, which is text. An AGT member's name, role and password come from AGT IAM: you can only activate, deactivate
+or delete them.
+
+## AGT sign-in
+
+With AGT sign-in on, members can also sign in with their **AGT account**: their Traveller Name and AGT password, checked
+by AGT IAM, the AGT community's identity service. It is **off by default**; while it is off, the server makes no
+outbound request at all.
+
+### Setting it up
+
+1. In AGT IAM, register an App ID for this app **without** the `census:update` capability, and assign tiers to the
+   travellers who may sign in. Note the App ID and its API key.
+2. In `config.yaml`, set `iam.baseUrl` (AGT IAM's address, `https://`), `iam.appId`, and, if you like, `iam.roleMap`
+   and `iam.defaultRole` (below).
+3. In `.env`, set `AGT_HTF_OPERATIONS_LOG_IAM_API_KEY` to the App ID's API key, and restart.
+4. Turn on `iam.enabled` in **Settings** (or set `iam.enabled: true` in `config.yaml`). Settings shows whether AGT
+   sign-in works and, if not, what is missing; so does a warning in the server log at startup.
+
+The sign-in page then offers a choice between **Local account** and **AGT account**.
+
+### Roles
+
+Every AGT sign-in sets the member's role again from their AGT IAM tier. `iam.roleMap` maps a tier, exactly as AGT IAM
+sends it (case included), to a role; any other tier gets `iam.defaultRole` (`Traveller`). The tier `NOACCESS` never
+signs in, and no tier ever makes anyone the installation Admin. For example, to make AGT IAM's sub-admins and admins
+Archivists:
+
+```yaml
+iam:
+  roleMap:
+    SUBADMIN1: Archivist
+    SUBADMIN2: Archivist
+    ADMIN: Archivist
+```
+
+A changed role signs the member out of their other sessions.
+
+### What is sent and stored
+
+At each AGT sign-in, and only then, the server sends one request to `<iam.baseUrl>/api/v1/auth/verify` with the
+Traveller Name and password as typed, `iam.appId`, and the API key. It waits at most `iam.timeoutSeconds`, follows no
+redirect and never retries. The password goes only to AGT IAM: it is never stored or logged, and neither are AGT IAM's
+token or the API key.
+
+The app stores only the member's AGT traveller ID, Traveller Name, tier, role and the time of their last sign-in. A
+member's session ends after `session.ttlHours`, or sooner when AGT IAM says so; there is no automatic re-sign-in.
+
+### Turning it off
+
+Turning `iam.enabled` off signs every AGT member out at once. Their accounts stay, and they can sign in again when it is
+back on. While AGT sign-in is on but not working (for example without the API key), AGT members cannot use their
+sessions either.
 
 ## Operations logs
 
@@ -373,7 +459,7 @@ read in memory and discarded: never stored on the server.
 - `config.yaml`: the current file exactly as mounted,
 - `manifest.json`: the backup format and its version, the app version, the database schema version, the creation time, and the size and SHA-256 checksum of every other file.
 
-`.env` and the logs (`logs.sqlite`) are **never** included. The backup **does** contain sensitive data (the admin's password hash), so store it securely, and only restore backups made by an instance you trust.
+`.env` and the logs (`logs.sqlite`) are **never** included, and neither are admin or member sessions. The backup **does** contain sensitive data (the admin's and local members' password hashes), so store it securely, and only restore backups made by an instance you trust.
 
 The backup is consistent: while it is made, the app keeps serving pages and reads, and changes (for example a settings change) wait until the snapshot of the database and the uploads is done. A change that is already running when you click **Download backup** finishes first and is in the backup. If a change is still running after 30 seconds, the backup is cancelled with "The server is busy. Try again." and nothing is affected; a change that waits more than 30 seconds for a backup gets "Maintenance in progress" and can simply be repeated. Only one backup or restore runs at a time; another one gets "A backup or restore is already running."
 
@@ -383,7 +469,7 @@ Upload a backup under **Backup & restore → Restore** and review the preview. B
 
 While the restore runs, every API request gets `503` "Maintenance in progress" and the pages show a notice that retries automatically; `GET /api/health` answers `{ "status": "maintenance" }`, so Docker does not restart the container. The restore first waits up to 30 seconds for requests already in progress; if one is still running then, it is cancelled with "The server is busy. Try again." and nothing changes.
 
-Restoring replaces the database, uploads and dashboard settings, **including the admin account**, and signs everyone out. An automatic backup of the current state is saved first to `backups/pre-restore-backup-<timestamp>.zip` in the data directory (`/app/data` with Docker, `/var/lib/agt-htf-operations-log` for a local installation) and kept. The new database and uploads are then put in place, the current ones are set aside as `<name>.restore-old-<timestamp>`, and the restored data is migrated and checked (integrity, references, schema version, and tables) before it is committed. If any of that fails, the set-aside files are put back and the restore reports "The restore failed and was rolled back. Nothing was changed."; your session stays valid. After a successful restore the set-aside files are deleted; any that cannot be deleted are listed in the result and the server log, for you to delete by hand (see [Troubleshooting](#leftover-restore-old-files)).
+Restoring replaces the database, uploads and dashboard settings, **including the admin account and the members**, and signs everyone out, members included. An automatic backup of the current state is saved first to `backups/pre-restore-backup-<timestamp>.zip` in the data directory (`/app/data` with Docker, `/var/lib/agt-htf-operations-log` for a local installation) and kept. The new database and uploads are then put in place, the current ones are set aside as `<name>.restore-old-<timestamp>`, and the restored data is migrated and checked (integrity, references, schema version, and tables) before it is committed. If any of that fails, the set-aside files are put back and the restore reports "The restore failed and was rolled back. Nothing was changed."; your session stays valid. After a successful restore the set-aside files are deleted; any that cannot be deleted are listed in the result and the server log, for you to delete by hand (see [Troubleshooting](#leftover-restore-old-files)).
 
 If even the rollback fails, the app stays in maintenance instead of serving data it cannot trust: see [A restore failed and the app stays in maintenance](#a-restore-failed-and-the-app-stays-in-maintenance). Dashboard settings in the backup for keys that `config.yaml` now defines are ignored and listed in the report. The server log and audit log are not changed by a restore, and the restore is recorded in the audit log.
 
@@ -536,6 +622,14 @@ Set it in `.env` and restart so the app picks it up: `docker compose up -d` with
 ### I am locked out of the admin account
 
 Restore a backup that contains a known admin account. Otherwise stop the app, open the database (in the `htf-operations-log-data` volume with Docker, or `/var/lib/agt-htf-operations-log/agt-htf-operations-log.sqlite` for a local installation) with the `sqlite3` command-line tool and run `DELETE FROM admin; DELETE FROM sessions;`, then set `AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD` and start the app again to run first-run setup.
+
+### A member can't sign in
+
+A wrong username or password, a deactivated account and an AGT account used with the local form all get the same
+message, "The username or password is incorrect.", so the message does not tell who exists. Check the member in the
+**Members** tab: that they are active, and whether they are a local or an AGT member. For an AGT member, check that AGT
+sign-in works (**Settings**, under `iam.enabled`) and that their AGT IAM tier is not `NOACCESS`. "Your AGT account is not
+authorized for HTF Operations Log" means AGT IAM gave them no access to this app.
 
 ### Requests are rejected with "Too many requests"
 
