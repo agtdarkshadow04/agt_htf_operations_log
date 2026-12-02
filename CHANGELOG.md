@@ -102,3 +102,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **AGT History App promotion** ([#12](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/12)): the
   header button, the magenta banner on the feed and the footer link to `site.historyAppUrl`, and on every log page
   **Open in the AGT History App**.
+- **Search and filters** on the feed ([#13](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/13)):
+  full-text search (FTS5, words as prefixes) over titles, texts, places and names, and filters for event type,
+  significance, galaxy, region, system, traveller, civilization and a range of start dates, combined and kept in the
+  address (FE-4). `GET /api/logs` takes the same parameters and returns the matching `total`; `GET /api/logs/facets`
+  lists the names the published logs use, for the form's suggestions.

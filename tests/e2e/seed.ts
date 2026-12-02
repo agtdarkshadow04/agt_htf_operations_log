@@ -86,6 +86,20 @@ export function seedLogs(): Seed {
       log.links.forEach((url, index) => db.prepare('INSERT INTO log_links (log_id, position, url) VALUES (?, ?, ?)').run(id, index + 1, url));
       log.images.forEach((image, index) => db.prepare('INSERT INTO log_images (log_id, position, url, caption, credit) VALUES (?, ?, ?, ?, ?)')
         .run(id, index + 1, image.url, image.caption, image.credit));
+      // The search index and the names, as the repository keeps them (#13).
+      const split = (value: string) => value.split(',').map((name) => name.trim()).filter(Boolean);
+      const names: [string, string][] = [
+        ['reporting_traveller', log.reportingTraveller.trim()],
+        ...split(log.mentionedTravellers).map((name) => ['mentioned_traveller', name] as [string, string]),
+        ...split(log.mentionedCivilizations).map((name) => ['civilization', name] as [string, string]),
+      ];
+      for (const [kind, name] of names) {
+        db.prepare('INSERT OR IGNORE INTO log_names (log_id, kind, name, normalized_name) VALUES (?, ?, ?, ?)')
+          .run(id, kind, name, name.replace(/\s+/g, ' ').toLowerCase());
+      }
+      db.prepare('INSERT INTO logs_fts (log_id, title, body, places, names) VALUES (?, ?, ?, ?, ?)').run(
+        id, log.title, log.body, [log.galaxy, log.region, log.system, log.planet].filter(Boolean).join(' '), names.map(([, name]) => name).join(' '),
+      );
       return id;
     };
     const major = insert({

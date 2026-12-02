@@ -83,12 +83,35 @@ export const ApiLogSchema = Type.Object({
   publishedAt: Timestamp,
 });
 
-export const LogPageSchema = Type.Object({ items: Type.Array(ApiLogSchema), nextCursor: Nullable(Type.String()) });
+export const LogPageSchema = Type.Object({
+  items: Type.Array(ApiLogSchema),
+  nextCursor: Nullable(Type.String()),
+  total: Type.Integer({ description: 'How many published logs match the filters in all (#13).' }),
+});
+
+const FeedFilter = (description: string, maxLength = 400) => Type.Optional(Type.String({ maxLength, description }));
 
 export const LogListQuery = Type.Object({
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
-  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 300, description: 'The nextCursor of the previous page.' })),
+  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 300, description: 'The nextCursor of the previous page, with the same filters.' })),
+  q: FeedFilter('Words searched in the title, text, places and names; each matches as a prefix, and all must match (at most 200 characters).'),
+  eventType: FeedFilter('One of the event types, exactly.'),
+  significance: FeedFilter('One of the significance levels, exactly.'),
+  galaxy: FeedFilter('A galaxy, ignoring case.'),
+  region: FeedFilter('A region, ignoring case (at most 100 characters).'),
+  system: FeedFilter('A system, ignoring case (at most 100 characters).'),
+  traveller: FeedFilter('A traveller who reported the log or is mentioned in it (at most 100 characters).'),
+  civilization: FeedFilter('A civilization the log mentions (at most 100 characters).'),
+  from: FeedFilter('Logs that start on or after this date, `YYYY-MM-DD`.', 10),
+  to: FeedFilter('Logs that start on or before this date, `YYYY-MM-DD`.', 10),
 }, { additionalProperties: false });
+
+export const LogFacetsSchema = Type.Object({
+  regions: Type.Array(Type.String()),
+  systems: Type.Array(Type.String()),
+  travellers: Type.Array(Type.String(), { description: 'Reporting and mentioned travellers.' }),
+  civilizations: Type.Array(Type.String()),
+});
 
 // ------------------------------------------------------------------ settings
 

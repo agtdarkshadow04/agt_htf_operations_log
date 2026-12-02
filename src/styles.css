@@ -1212,3 +1212,49 @@ a {
 .write-upload p {
   margin: 0 0 0.4rem;
 }
+
+/* The feed's search and filters (#13). */
+.log-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.log-search-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.log-search-main .text-field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.log-search-main > .button {
+  margin-top: 1.6rem;
+}
+
+.log-search-filters summary {
+  cursor: pointer;
+  color: var(--agt-orange);
+  font-weight: 600;
+}
+
+.log-search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.log-search-clear {
+  align-self: flex-start;
+}
+
+.log-feed-count {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}

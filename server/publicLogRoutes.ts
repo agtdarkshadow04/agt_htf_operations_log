@@ -12,9 +12,10 @@ import { HttpError } from './http';
 import { SECURITY, errorResponses } from './openapi';
 import { processedLogsCsv } from '../src/lib/processedLogsCsv';
 import { parseUploadUrl } from '../src/lib/uploads';
-import { getPublishedLog, listCsvLogs, listPublishedLogs } from './repository';
+import { getPublishedLog, listCsvLogs, listPublishedLogs, publishedLogFacets } from './repository';
+import { validateLogFilters } from '../src/lib/logSearch';
 import type { LogFeedPosition } from './repository';
-import { ApiLogSchema, LogListQuery, LogPageSchema, binaryResponse } from './schemas';
+import { ApiLogSchema, LogFacetsSchema, LogListQuery, LogPageSchema, binaryResponse } from './schemas';
 
 /** Feed cursors are opaque to clients (API-8): base64url of the last log's start date and ID. */
 export function encodeLogCursor(position: LogFeedPosition): string {
@@ -40,7 +41,7 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
     config: { writesData: false },
     schema: {
       operationId: 'listLogs', tags: ['public'],
-      summary: 'Lists published operations logs, newest start date first, a page at a time.',
+      summary: 'Lists published operations logs, newest start date first, a page at a time; search and filters narrow them (#13).',
       security: SECURITY.public,
       querystring: LogListQuery,
       response: { 200: LogPageSchema, ...errorResponses },
@@ -48,9 +49,22 @@ export function registerPublicLogRoutes(fastify: FastifyInstance, context: AppCo
   }, async (request) => {
     const after = request.query.cursor === undefined ? null : decodeLogCursor(request.query.cursor);
     if (request.query.cursor !== undefined && after === null) throw new HttpError(400, 'invalid_request', 'The cursor is invalid.');
-    const page = listPublishedLogs(context.db, { limit: request.query.limit ?? 50, after });
-    return { items: page.items, nextCursor: page.next ? encodeLogCursor(page.next) : null };
+    const { limit, cursor: _cursor, ...raw } = request.query;
+    const filters = validateLogFilters(raw);
+    if (!filters.ok) throw new HttpError(400, 'validation_failed', filters.errors[0].message, filters.errors);
+    const page = listPublishedLogs(context.db, { limit: limit ?? 50, after, filters: filters.value });
+    return { items: page.items, nextCursor: page.next ? encodeLogCursor(page.next) : null, total: page.total };
   });
+
+  app.get('/api/logs/facets', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getLogFacets', tags: ['public'],
+      summary: 'Lists the regions, systems, travellers and civilizations the published logs name, for the search form.',
+      security: SECURITY.public,
+      response: { 200: LogFacetsSchema, ...errorResponses },
+    },
+  }, async () => publishedLogFacets(context.db));
 
   app.get('/api/logs/:id', {
     config: { writesData: false },
