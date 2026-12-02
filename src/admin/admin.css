@@ -406,3 +406,10 @@
 .member-card .field-help {
   margin: 0;
 }
+
+/* Grid tracks never grow past the page: wide tables scroll inside .admin-table-wrap instead (UI-12). */
+.admin-main,
+.admin-panel,
+.admin-stack {
+  grid-template-columns: minmax(0, 1fr);
+}

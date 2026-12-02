@@ -14,11 +14,12 @@ import type { AppContext } from './context';
 import { isDefinedInConfig, settingOrDefault, settingStates } from './context';
 import { HttpError, readMultipart } from './http';
 import { registerLogRoutes } from './logRoutes';
+import { IMPORT_MAX_BYTES, importText, previewImport, runImport } from './sheetImport';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, checkAdminPassword, hashPassword } from './passwords';
 import { SECURITY, errorResponses } from './openapi';
 import { deleteAllSessions, deleteSetting, getAdmin, setSetting, updateAdminPassword } from './repository';
 import {
-  binaryResponse, OkSchema, RestoreFormSchema, RestoreReportSchema, SessionSchema, SettingStateSchema, SettingsUpdateSchema,
+  binaryResponse, ImportFormSchema, ImportReportSchema, OkSchema, RestoreFormSchema, RestoreReportSchema, SessionSchema, SettingStateSchema, SettingsUpdateSchema,
 } from './schemas';
 
 /** OpenAPI metadata shared by admin routes. */
@@ -208,6 +209,35 @@ export async function registerAdminRoutes(fastify: FastifyInstance, context: App
     } finally {
       form.cleanup();
     }
+  });
+
+  // ------------------------------------------------------------- sheet import (#11)
+
+  // One CSV download of the sheet, read in memory and discarded (the SEC-9 deviation): never written to disk or kept.
+  app.post('/api/admin/import', {
+    config: {
+      writesData: true,
+      multipartBody: ImportFormSchema,
+      rateLimit: { max: context.config.rateLimits.adminUploads.max, timeWindow: context.config.rateLimits.adminUploads.windowMinutes * 60_000 },
+    },
+    schema: {
+      ...write('importSheet', ['import'],
+        'Previews or imports the HTF Google Sheet\'s logs from one of its CSV downloads. Any problem refuses the import; rows already imported are skipped.'),
+      response: { 200: ImportReportSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const form = await readMultipart(request, { fileFields: ['file'], maxFileBytes: IMPORT_MAX_BYTES });
+    const file = form.files.get('file');
+    if (!file?.data) throw new HttpError(400, 'file_required', 'Choose the CSV file to upload.');
+    const action = form.fields.action ?? 'preview';
+    if (action !== 'preview' && action !== 'import') throw new HttpError(400, 'invalid_request', 'action must be preview or import.');
+    setAudit(request, { targetType: 'import', details: { action, fileSizeBytes: file.data.length } });
+    const text = importText(file);
+    const report = action === 'preview' ? previewImport(context.db, text) : runImport(context.db, text);
+    setAudit(request, {
+      details: { rows: report.rows, counts: report.counts, alreadyImported: report.alreadyImported, problems: report.problemCount },
+    });
+    return report;
   });
 
   // ------------------------------------------------------------- logs

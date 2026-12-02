@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import type { Database as SqliteDatabase } from 'better-sqlite3';
 import initialSchema from './migrations/0001_initial.sql';
 import logs from './migrations/0002_logs.sql';
+import sheetImport from './migrations/0003_sheet_import.sql';
 
 export type Db = SqliteDatabase;
 
@@ -13,6 +14,7 @@ export interface Migration { version: number; name: string; sql: string }
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: '0001_initial', sql: initialSchema },
   { version: 2, name: '0002_logs', sql: logs },
+  { version: 3, name: '0003_sheet_import', sql: sheetImport },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

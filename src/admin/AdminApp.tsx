@@ -6,6 +6,7 @@ import { formatTranslation, getTranslations } from '../translations';
 import { AccountPanel } from './AccountPanel';
 import { AuditLogPanel } from './AuditLogPanel';
 import { BackupPanel } from './BackupPanel';
+import { ImportPanel } from './ImportPanel';
 import { AdminContext, errorMessage, useAdmin } from './context';
 import { getAdminTranslations } from './i18n';
 import { ServerLogPanel } from './ServerLogPanel';
@@ -19,8 +20,8 @@ type Phase =
   | { kind: 'login' }
   | { kind: 'dashboard'; username: string; setupPasswordStillSet: boolean; version: string };
 
-/** The standard tabs in the order of UI-8; resource tabs come first as the app gains them. */
-const TABS = ['settings', 'serverLog', 'auditLog', 'backup', 'account'] as const;
+/** The standard tabs in the order of UI-8: resource tabs come first as the app gains them; Import goes before Backup & restore. */
+const TABS = ['settings', 'serverLog', 'auditLog', 'import', 'backup', 'account'] as const;
 type Tab = (typeof TABS)[number];
 
 function SetupScreen({ configured, onDone }: { configured: boolean; onDone: () => void }) {
@@ -214,6 +215,7 @@ export function AdminApp() {
     settings: t.tabSettings,
     serverLog: t.tabServerLog,
     auditLog: t.tabAuditLog,
+    import: t.tabImport,
     backup: t.tabBackup,
     account: t.tabAccount,
   };
@@ -279,6 +281,7 @@ export function AdminApp() {
                 {tab === 'settings' && <SettingsPanel />}
                 {tab === 'serverLog' && <ServerLogPanel onCleared={() => void refreshLogSummary(true)} />}
                 {tab === 'auditLog' && <AuditLogPanel />}
+                {tab === 'import' && <ImportPanel />}
                 {tab === 'backup' && <BackupPanel onSessionEnded={endedSession} />}
                 {tab === 'account' && <AccountPanel />}
               </div>
