@@ -111,4 +111,25 @@ describe('search and filters (#13)', () => {
       civilizations: ['Galactic Hub', 'Hyades Travellers Foundation'],
     });
   });
+
+  it('returns a traveller\'s and a civilization\'s record from published logs only, by normalized name (#14)', async () => {
+    const { test } = await world();
+    const get = (url: string) => test.app.inject({ method: 'GET', url });
+    // IGravemind reported the academy and is mentioned in the expedition; the submitted log does not count.
+    assert.deepEqual((await get('/api/travellers/igravemind')).json(), {
+      name: 'IGravemind', logs: 2, reported: 1, mentioned: 1, firstDate: '2026-01-05', lastDate: '2026-06-20',
+    });
+    assert.deepEqual((await get('/api/travellers/Fulgre')).json(), {
+      name: 'Fulgre', logs: 2, reported: 1, mentioned: 1, firstDate: '2025-03-09', lastDate: '2026-06-20',
+    });
+    assert.deepEqual((await get(`/api/civilizations/${encodeURIComponent('hyades  travellers foundation')}`)).json(), {
+      name: 'Hyades Travellers Foundation', logs: 2, reported: 0, mentioned: 2, firstDate: '2025-03-09', lastDate: '2026-06-20',
+    });
+    // A civilization is not a traveller, and an unknown or empty name has no record.
+    assert.equal((await get('/api/travellers/Galactic%20Hub')).statusCode, 404);
+    assert.equal((await get('/api/civilizations/Nobody')).statusCode, 404);
+    assert.equal((await get('/api/travellers/%20')).statusCode, 404);
+    // Longer than any name can be: Fastify's path parameter limit refuses it first.
+    assert.equal((await get(`/api/travellers/${'x'.repeat(101)}`)).statusCode, 414);
+  });
 });

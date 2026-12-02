@@ -401,6 +401,11 @@ civilization it mentions, and a range of start dates; the name fields suggest th
 it combines and lives in the address, for example `/?q=academy&galaxy=Hyades&from=2026-01-01`, so a search can be
 shared or bookmarked and **Back** returns to the previous one. **Clear search and filters** shows the whole feed again.
 
+**Traveller and civilization pages.** Every name on a card or a log page (the reporting traveller, the mentioned
+travellers and civilizations) links to that name's page: `/?traveller=<name>` or `/?civilization=<name>`. It shows their
+record (how many published logs name them; for a traveller, how many they reported and how many mention them; and the
+period from the first to the last start date) above the feed of those logs. Names match ignoring case and extra spaces.
+
 A log has the fields of the Google Form, with these rules (shared by the server and, later, the form):
 
 | Field | Rule |
@@ -421,7 +426,8 @@ The significance and event type are stored and published in English and shown tr
 The API serves the same data: `GET /api/logs` (published logs, paged with `limit` and `cursor`, with the same search
 and filter parameters as the address: `q`, `eventType`, `significance`, `galaxy`, `region`, `system`, `traveller`,
 `civilization`, `from`, `to`, and the number of matching logs in `total`), `GET /api/logs/facets` (the regions, systems,
-travellers and civilizations the published logs name) and `GET /api/logs/{id}`; all return public fields only.
+travellers and civilizations the published logs name), `GET /api/travellers/{name}` and `GET /api/civilizations/{name}`
+(a name's record, `404` when no published log names them) and `GET /api/logs/{id}`; all return public fields only.
 
 ### Writing and review
 

@@ -3,8 +3,9 @@ import type { MemberLogCounts, MemberSession, PublicSettings } from './lib/api';
 import { roleAtLeast } from './lib/api';
 import { apiRequest } from './lib/client';
 import { logHref, logIdFromSearch, pageFromSearch, pageHref, pageIdFromSearch } from './lib/logView';
-import { emptyFilters, feedHref, filtersFromSearch } from './lib/logSearch';
-import type { LogFilters } from './lib/logSearch';
+import { emptyFilters, feedHref, filtersFromSearch, nameFilters, namePageOf } from './lib/logSearch';
+import type { LogFilters, NamePage } from './lib/logSearch';
+import { NameRecord } from './components/NameRecord';
 import type { PageName } from './lib/logView';
 import { getMemberLogCounts, getMemberSession } from './lib/memberApi';
 import { loadSettings, resolveTimeZone, saveSettings } from './lib/settings';
@@ -92,6 +93,16 @@ function App() {
     window.history.pushState(null, '', feedHref(next));
     setFilters(next);
   }, []);
+
+  /** Opens a traveller's or a civilization's page (#14): the feed of their logs under their record. */
+  const openName = useCallback((name: NamePage) => {
+    window.history.pushState(null, '', feedHref(nameFilters(name)));
+    setLogId(null);
+    setPage(null);
+    setFilters(nameFilters(name));
+    window.scrollTo(0, 0);
+  }, []);
+  const namePage = namePageOf(filters);
 
   /** Opens one of the `?page=` pages (FE-4). */
   const openPage = useCallback((next: PageName, id?: string, message = '') => {
@@ -319,13 +330,17 @@ function App() {
           />
         ) : logId !== null ? (
           <LogPage id={logId} locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onBack={showFeed}
-            member={member ?? null} offsetMinutes={offsetMinutes} onChanged={refreshCounts} />
+            member={member ?? null} offsetMinutes={offsetMinutes} onChanged={refreshCounts} onName={openName} />
         ) : (
           <>
-            <section className="intro" aria-labelledby="page-heading">
-              <h1 id="page-heading" ref={pageHeadingRef} tabIndex={-1}>{translations.pageHeading}</h1>
-              <p>{translations.pageIntro}</p>
-            </section>
+            {namePage ? (
+              <NameRecord page={namePage} locale={settings.locale} translations={translations} onBack={showFeed} />
+            ) : (
+              <section className="intro" aria-labelledby="page-heading">
+                <h1 id="page-heading" ref={pageHeadingRef} tabIndex={-1}>{translations.pageHeading}</h1>
+                <p>{translations.pageIntro}</p>
+              </section>
+            )}
 
             {historyAppUrl && (
               <section className="history-app-panel" aria-labelledby="history-app-heading">
@@ -338,7 +353,7 @@ function App() {
               </section>
             )}
 
-            <LogFeed locale={settings.locale} translations={translations} onOpen={openLog} filters={filters} onSearch={searchFeed} />
+            <LogFeed locale={settings.locale} translations={translations} onOpen={openLog} filters={filters} onSearch={searchFeed} onName={openName} />
           </>
         )}
       </main>

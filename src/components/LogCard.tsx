@@ -4,7 +4,9 @@ import { agtStardate } from '../lib/logFields';
 import { formatLogDate, logExcerpt, logHref, logPlaces } from '../lib/logView';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
+import type { NamePage } from '../lib/logSearch';
 import { ExternalImage } from './ExternalImage';
+import { NameLink, withName } from './NameLink';
 
 /** The translated label of a stored English value (significance, event type), or the value itself. */
 export function labelOf(translations: Translations, prefix: 'significance' | 'eventType', value: string): string {
@@ -25,10 +27,12 @@ interface LogCardProps {
   onOpen: (id: string) => void;
   /** A preview of a log being written (#9): the title is not a link. */
   preview?: boolean;
+  /** Opens a traveller's page (#14); without it the reporter's name is plain text. */
+  onName?: (page: NamePage) => void;
 }
 
 /** One log in the feed. */
-export function LogCard({ log, locale, translations, onOpen, preview = false }: LogCardProps) {
+export function LogCard({ log, locale, translations, onOpen, preview = false, onName }: LogCardProps) {
   const image = log.images[0];
   const headingId = `log-card-${log.id}`;
   const stardate = agtStardate(log.startDate);
@@ -53,7 +57,11 @@ export function LogCard({ log, locale, translations, onOpen, preview = false }: 
         </p>
         {logPlaces(log).length > 0 && <p className="log-places">{logPlaces(log).join(' › ')}</p>}
         <p className="log-excerpt">{logExcerpt(log.body)}</p>
-        <p className="log-reporter">{formatTranslation(translations.reportedBy, { name: log.reportingTraveller })}</p>
+        <p className="log-reporter">
+          {onName && log.reportingTraveller
+            ? withName(translations.reportedBy, <NameLink page={{ kind: 'traveller', name: log.reportingTraveller }} onOpen={onName} />)
+            : formatTranslation(translations.reportedBy, { name: log.reportingTraveller })}
+        </p>
       </div>
     </article>
   );

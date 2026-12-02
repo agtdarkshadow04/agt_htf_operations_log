@@ -106,6 +106,15 @@ export const LogListQuery = Type.Object({
   to: FeedFilter('Logs that start on or before this date, `YYYY-MM-DD`.', 10),
 }, { additionalProperties: false });
 
+export const NameRecordSchema = Type.Object({
+  name: Type.String({ description: 'The name as the logs spell it.' }),
+  logs: Type.Integer({ description: 'Published logs that name them.' }),
+  reported: Type.Integer({ description: 'Of those, the logs the traveller reported (0 for a civilization).' }),
+  mentioned: Type.Integer({ description: 'Of those, the logs that mention them.' }),
+  firstDate: Type.String({ description: 'The earliest start date, `YYYY-MM-DD`.' }),
+  lastDate: Type.String({ description: 'The latest start date, `YYYY-MM-DD`.' }),
+});
+
 export const LogFacetsSchema = Type.Object({
   regions: Type.Array(Type.String()),
   systems: Type.Array(Type.String()),

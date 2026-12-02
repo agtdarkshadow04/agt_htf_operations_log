@@ -1258,3 +1258,32 @@ a {
   margin: 0 0 1rem;
   color: var(--muted);
 }
+
+/* A traveller's or a civilization's page (#14): their record above their logs. */
+.name-record h1 {
+  overflow-wrap: anywhere;
+}
+
+.name-record-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 1rem 0 0;
+}
+
+.name-record-stats dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.name-record-stats dd {
+  margin: 0;
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.name-link {
+  overflow-wrap: anywhere;
+}

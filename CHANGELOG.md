@@ -107,3 +107,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   significance, galaxy, region, system, traveller, civilization and a range of start dates, combined and kept in the
   address (FE-4). `GET /api/logs` takes the same parameters and returns the matching `total`; `GET /api/logs/facets`
   lists the names the published logs use, for the form's suggestions.
+- **Traveller and civilization pages** ([#14](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/14)):
+  `?traveller=<name>` and `?civilization=<name>` show a name's record (logs, reported, mentioned in, period) above
+  the feed of their logs, and every name on cards and log pages links there. `GET /api/travellers/{name}` and
+  `GET /api/civilizations/{name}` return the record.
