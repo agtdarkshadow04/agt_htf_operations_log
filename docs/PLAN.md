@@ -225,7 +225,8 @@ no second JSON route was added (#8). Uploaded image URLs arrive with uploads (#1
 | **Statistics** page: logs per year, type, region and traveller | Useful for HTF Directorate reports | Small |
 | **Duplicate notice** when a new log has the same title or the same start date and system as another | Catches double submissions from the form era | Small |
 
-Not suggested: Discord or email notifications sent by the server (SEC-14 forbids outbound requests), comments
+Not suggested: email notifications sent by the server (SEC-14 forbids outbound requests; Discord announcements came
+later as an agreed deviation, #36), comments
 (moderation load), anonymous submissions (would need ALTCHA and a moderation queue, §11).
 
 ## 7. Architecture

@@ -190,11 +190,11 @@ export function insertLog(db: Db, log: StoredLog): string {
   db.transaction(() => {
     db.prepare(`INSERT INTO logs (id, status, title, body, start_date, end_date, significance, event_type, galaxy, region,
       system, planet, coordinates, planet_index, reporting_traveller, mentioned_travellers, mentioned_civilizations,
-      sort_key, submitted_at, published_at, import_key, author_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      sort_key, submitted_at, published_at, first_published_at, import_key, author_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, log.status, log.title, log.body, log.startDate, log.endDate, log.significance, log.eventType, log.galaxy,
       log.region, log.system, log.planet, log.coordinates, log.planetIndex, log.reportingTraveller,
-      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, log.importKey ?? null,
+      log.mentionedTravellers, log.mentionedCivilizations, log.sortKey, log.submittedAt, log.publishedAt, log.publishedAt, log.importKey ?? null,
       log.authorId ?? null, timestamp, timestamp,
     );
     writeLogChildren(db, id, log);
@@ -237,11 +237,75 @@ export function updateLogStatus(db: Db, id: string, version: number, change: {
   status: LogStatus; sortKey?: number | null; submittedAt?: string | null; publishedAt?: string | null;
 }): boolean {
   assertDataWrite('updateLogStatus()');
+  // A publication sets `first_published_at` once (#36): republishing keeps the first.
   return db.prepare(`UPDATE logs SET status = ?, sort_key = coalesce(sort_key, ?), submitted_at = coalesce(?, submitted_at),
-    published_at = CASE WHEN ? THEN ? ELSE published_at END, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).run(
+    published_at = CASE WHEN ? THEN ? ELSE published_at END, first_published_at = coalesce(first_published_at, ?),
+    version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).run(
     change.status, change.sortKey ?? null, change.submittedAt ?? null, change.publishedAt !== undefined ? 1 : 0,
-    change.publishedAt ?? null, now(), id, version,
+    change.publishedAt ?? null, change.publishedAt ?? null, now(), id, version,
   ).changes > 0;
+}
+
+/** True while a log has never been published (#36): its next publication is its first. */
+export function isFirstPublication(db: Db, id: string): boolean {
+  const row = db.prepare('SELECT first_published_at FROM logs WHERE id = ?').get(id) as { first_published_at: string | null } | undefined;
+  return row !== undefined && row.first_published_at === null;
+}
+
+// ---------------------------------------------------------------- Discord announcements (#36)
+
+export type AnnouncementStatus = 'pending' | 'sent' | 'failed';
+
+export interface Announcement {
+  id: string;
+  logId: string;
+  status: AnnouncementStatus;
+  attempts: number;
+  nextAttemptAt: string;
+  lastError: string;
+}
+
+/** Queues the announcement of a log's first publication, in the publication's own transaction. */
+export function insertAnnouncement(db: Db, logId: string): string {
+  assertDataWrite('insertAnnouncement()');
+  const id = randomUUID();
+  const timestamp = now();
+  db.prepare(`INSERT INTO log_announcements (id, log_id, status, attempts, next_attempt_at, last_error, created_at, updated_at)
+    VALUES (?, ?, 'pending', 0, ?, '', ?, ?)`).run(id, logId, timestamp, timestamp, timestamp);
+  return id;
+}
+
+/** The pending announcements due at `at`, oldest first. */
+export function dueAnnouncements(db: Db, at: string, limit: number): Announcement[] {
+  return (db.prepare(`SELECT id, log_id, status, attempts, next_attempt_at, last_error FROM log_announcements
+    WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at, created_at, id LIMIT ?`).all(at, limit) as {
+    id: string; log_id: string; status: AnnouncementStatus; attempts: number; next_attempt_at: string; last_error: string;
+  }[]).map((row) => ({
+    id: row.id, logId: row.log_id, status: row.status, attempts: row.attempts, nextAttemptAt: row.next_attempt_at, lastError: row.last_error,
+  }));
+}
+
+/** Records an attempt: sent, failed for good, or pending again at `nextAttemptAt`. Only a pending row changes. */
+export function recordAnnouncementAttempt(db: Db, id: string, change: { status: AnnouncementStatus; error: string; nextAttemptAt?: string }): void {
+  assertDataWrite('recordAnnouncementAttempt()');
+  db.prepare(`UPDATE log_announcements SET status = ?, attempts = attempts + 1, last_error = ?,
+    next_attempt_at = coalesce(?, next_attempt_at), updated_at = ? WHERE id = ? AND status = 'pending'`)
+    .run(change.status, change.error, change.nextAttemptAt ?? null, now(), id);
+}
+
+/** Drops an announcement whose log is no longer published: it is never sent. */
+export function deleteAnnouncement(db: Db, id: string): void {
+  assertDataWrite('deleteAnnouncement()');
+  db.prepare('DELETE FROM log_announcements WHERE id = ?').run(id);
+}
+
+/** Announcements per status, for the Settings tab. */
+export function announcementCounts(db: Db): Record<AnnouncementStatus, number> {
+  const counts: Record<AnnouncementStatus, number> = { pending: 0, sent: 0, failed: 0 };
+  for (const row of db.prepare('SELECT status, count(*) AS n FROM log_announcements GROUP BY status').all() as { status: AnnouncementStatus; n: number }[]) {
+    counts[row.status] = row.n;
+  }
+  return counts;
 }
 
 /** Deletes a log at `version`, with its links, images, names, history and search entry; false when it changed meanwhile. */
@@ -294,6 +358,8 @@ export interface MemberLogRecord extends LogContent {
   sortKey: number | null;
   submittedAt: string | null;
   publishedAt: string | null;
+  /** When the log was first published (#36), or null while it never was: its next publication is announced. */
+  firstPublishedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -303,7 +369,7 @@ interface FullLogRow {
   title: string; body: string; start_date: string; end_date: string; significance: string; event_type: string; galaxy: string;
   region: string; system: string; planet: string; coordinates: string; planet_index: number | null; reporting_traveller: string;
   mentioned_travellers: string; mentioned_civilizations: string; sort_key: number | null; submitted_at: string | null;
-  published_at: string | null; created_at: string; updated_at: string;
+  published_at: string | null; first_published_at: string | null; created_at: string; updated_at: string;
 }
 
 const FULL_LOG_SELECT = `SELECT logs.*, members.display_name AS author_name FROM logs LEFT JOIN members ON members.id = logs.author_id`;
@@ -317,7 +383,8 @@ function toMemberLog(db: Db, row: FullLogRow): MemberLogRecord {
     significance: row.significance, eventType: row.event_type, galaxy: row.galaxy, region: row.region, system: row.system,
     planet: row.planet, coordinates: row.coordinates, planetIndex: row.planet_index, reportingTraveller: row.reporting_traveller,
     mentionedTravellers: row.mentioned_travellers, mentionedCivilizations: row.mentioned_civilizations, links, images,
-    sortKey: row.sort_key, submittedAt: row.submitted_at, publishedAt: row.published_at, createdAt: row.created_at, updatedAt: row.updated_at,
+    sortKey: row.sort_key, submittedAt: row.submitted_at, publishedAt: row.published_at,
+    firstPublishedAt: row.first_published_at, createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
 

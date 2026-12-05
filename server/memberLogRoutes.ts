@@ -12,7 +12,7 @@ import { SECURITY, errorResponses } from './openapi';
 import {
   LogCreateSchema, LogDeleteQuery, LogFacetsSchema, LogNoteSchema, LogUpdateSchema, LogVersionSchema, ManagedLogListQuery, ManagedLogPageSchema,
   MemberLogCountsSchema, MemberLogListQuery,
-  MemberLogPageSchema, MemberLogResultSchema, MemberLogSchema, NoContent, RevisionActionSchema, RevisionUpdateSchema,
+  MemberLogPageSchema, MemberLogResultSchema, LogPublishSchema, PublishResultSchema, MemberLogSchema, NoContent, RevisionActionSchema, RevisionUpdateSchema,
   RevisionWithdrawQuery,
 } from './schemas';
 
@@ -134,11 +134,11 @@ export function registerMemberLogRoutes(fastify: FastifyInstance, context: AppCo
         operationId: transition.operationId, tags: ['writing'], summary: transition.summary,
         security: SECURITY.memberWrite,
         params: LogIdParams,
-        body: transition.note ? LogNoteSchema : LogVersionSchema,
-        response: { 200: MemberLogResultSchema, ...errorResponses },
+        body: transition.note ? LogNoteSchema : transition.path === 'publish' ? LogPublishSchema : LogVersionSchema,
+        response: { 200: transition.path === 'publish' ? PublishResultSchema : MemberLogResultSchema, ...errorResponses },
       },
     }, async (request) => {
-      const { version, note } = request.body as { version: number; note?: string };
+      const { version, note, notify } = request.body as { version: number; note?: string; notify?: boolean };
       const actor = actorOf(request);
       const { id } = request.params;
       const logs = service();
@@ -146,7 +146,11 @@ export function registerMemberLogRoutes(fastify: FastifyInstance, context: AppCo
       switch (transition.path) {
         case 'submit': log = logs.submit(actor, id, version); break;
         case 'withdraw': log = logs.withdraw(actor, id, version); break;
-        case 'publish': log = logs.publish(actor, id, version); break;
+        case 'publish': {
+          const result = logs.publish(actor, id, version, notify ?? true);
+          audited(request, result.log, { notify: notify ?? true, announcementQueued: result.announcementQueued });
+          return { log: result.log, notices: [], announcementQueued: result.announcementQueued };
+        }
         case 'request-changes': log = logs.requestChanges(actor, id, version, note ?? ''); break;
         case 'reject': log = logs.reject(actor, id, version, note ?? ''); break;
         case 'unpublish': log = logs.unpublish(actor, id, version, note ?? ''); break;

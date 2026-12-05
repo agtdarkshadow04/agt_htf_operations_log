@@ -482,6 +482,9 @@ async function applyRestore(
       db.prepare('DELETE FROM sessions').run();
       // A restore signs every member out (MEM-9).
       db.prepare('DELETE FROM member_sessions').run();
+      // Announcements still pending in a backup are old news: never sent after a restore (#36).
+      db.prepare("UPDATE log_announcements SET status = 'failed', last_error = 'restored', updated_at = ? WHERE status = 'pending'")
+        .run(new Date().toISOString());
       hooks.inCommit?.();
     })();
   } catch (error) {
