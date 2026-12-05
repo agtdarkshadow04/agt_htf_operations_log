@@ -15,7 +15,6 @@ import { safeHttpUrl } from './lib/validation';
 import { formatTranslation, getTranslations } from './translations';
 import { AccountDialog } from './components/AccountDialog';
 import { BugIcon, ExternalLinkIcon, HistoryIcon, SettingsIcon, UserIcon } from './components/Icons';
-import { inAppClick } from './components/LogCard';
 import { LogFeed } from './components/LogFeed';
 import { LogPage } from './components/LogPage';
 import { MaintenanceNotice } from './components/MaintenanceNotice';
@@ -65,8 +64,6 @@ function App() {
   const [visit, setVisit] = useState(0);
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnedToFeed = useRef(false);
-  /** Counts returns to the feed, so its heading takes the focus even when the feed was already showing (#43). */
-  const [feedVisit, setFeedVisit] = useState(0);
   const translations = getTranslations(settings.locale);
 
   // No router (STACK-2): `?log=<id>` opens a log (FE-4); history navigation follows the URL.
@@ -92,7 +89,6 @@ function App() {
   const showFeed = useCallback(() => {
     window.history.pushState(null, '', '/');
     returnedToFeed.current = true;
-    setFeedVisit((visit) => visit + 1);
     setLogId(null);
     setPage(null);
     setFilters(emptyFilters());
@@ -152,7 +148,7 @@ function App() {
       returnedToFeed.current = false;
       pageHeadingRef.current?.focus();
     }
-  }, [logId, page, feedVisit]);
+  }, [logId, page]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -219,16 +215,13 @@ function App() {
 
       <header className="site-header">
         <div className="header-content">
-          {/* The brand leads home (#43): the unfiltered feed, opened in place unless the reader asks for a new tab. Its
-              name is the visible lockup plus "home page", so the visible words stay in the name (WCAG 2.5.3). */}
-          <a className="brand-lockup" href="/" onClick={(event) => inAppClick(event, showFeed)}>
+          <div className="brand-lockup">
             <img className="brand-emblem" src="/HtfLogo-256.webp" alt="" aria-hidden="true" />
-            <span className="brand-text">
-              <span className="brand-name">{translations.brandName}</span>
-              <span className="product-name">{translations.productLockup}</span>
-              <span className="sr-only">{translations.homeLink}</span>
-            </span>
-          </a>
+            <div>
+              <p className="brand-name">{translations.brandName}</p>
+              <p className="product-name">{translations.productLockup}</p>
+            </div>
+          </div>
 
           <div className="header-actions">
             {historyAppUrl && (

@@ -6,15 +6,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
-## [1.0.1] - Unreleased
-
-### Fixed
-
-- **The header's brand leads home** ([#43](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/43)):
-  the HTF logo and the "Hyades Travellers Foundation / Operations Log" lockup are now one link to the home page,
-  named after its visible text plus "home page", in all 10 languages. It opens the feed in place, clears the search and filters, and
-  moves the focus to the feed's heading; a Ctrl/⌘-click or a middle click still opens a new tab.
-
 ## [1.0.0] - 2026-12-02
 
 ### Added
