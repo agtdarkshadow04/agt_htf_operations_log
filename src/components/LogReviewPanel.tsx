@@ -2,18 +2,25 @@ import { useEffect, useState } from 'react';
 import type { MemberLog } from '../lib/api';
 import { errorText } from '../lib/errors';
 import { MAX_NOTE_LENGTH } from '../lib/logRules';
+import { pageHref } from '../lib/logView';
 import { deleteLog, getMemberLog, transitionLog } from '../lib/memberApi';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
 import { ConfirmDialog } from './ConfirmDialog';
+import { inAppClick } from './LogCard';
 import { LogHistory } from './LogHistory';
 
 /**
- * On a published log's page (#9, docs/PLAN.md §6.1 item 2): for its author and Archivists, its status and history, and
- * for Archivists **Unpublish** and **Delete**. Other members see nothing here (the server answers `404`).
+ * On a published log's page (#9, docs/PLAN.md §6.1 item 2): for its author and Archivists, its status and history,
+ * **Propose a change** (#44: on every published log, imported ones included), and for Archivists **Unpublish** and
+ * **Delete**. Managers get **Edit** instead of a proposal: a direct edit, after deciding an open revision. Other members
+ * see nothing here (the server answers `404`).
  */
-export function LogReviewPanel({ id, translations: t, locale, offsetMinutes, onGone, onChanged }: {
+export function LogReviewPanel({ id, translations: t, locale, offsetMinutes, manager = false, onGone, onChanged, onEdit }: {
   id: string;
+  /** The viewer is a Manager (#44). */
+  manager?: boolean;
+  onEdit?: (id: string) => void;
   translations: Translations;
   locale: string;
   offsetMinutes: number;
@@ -62,8 +69,13 @@ export function LogReviewPanel({ id, translations: t, locale, offsetMinutes, onG
         <summary>{t.history}</summary>
         <LogHistory events={log.events} translations={t} locale={locale} offsetMinutes={offsetMinutes} />
       </details>
-      {(log.actions.includes('unpublish') || log.actions.includes('delete')) && (
+      {(log.actions.includes('unpublish') || log.actions.includes('delete') || log.actions.includes('revise')) && (
         <div className="form-actions">
+          {onEdit && (log.actions.includes('edit') || log.actions.includes('revise')) && (
+            <a className="button button-primary" href={pageHref('write', log.id)} onClick={(event) => inAppClick(event, () => onEdit(log.id))}>
+              {manager ? t.edit : log.revision ? t.editRevision : t.proposeChange}
+            </a>
+          )}
           {log.actions.includes('unpublish') && (
             <button className="button button-secondary" type="button" onClick={() => { setNote(''); setPending('unpublish'); }}>{t.unpublish}</button>
           )}

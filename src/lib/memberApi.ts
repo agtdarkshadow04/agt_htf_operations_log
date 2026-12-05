@@ -2,6 +2,9 @@
 import type { MemberLog, MemberLogCounts, MemberSession, Page } from './api';
 import type { FieldError } from './errors';
 import { ApiError, apiRequest } from './client';
+import { filterParams } from './logSearch';
+import type { LogFilters } from './logSearch';
+import type { LogStatus } from './logRules';
 
 /** The signed-in member, or null when no member session is valid. */
 export async function getMemberSession(signal?: AbortSignal): Promise<MemberSession | null> {
@@ -36,6 +39,15 @@ export function listMemberLogs(scope: 'mine' | 'queue', cursor?: string | null) 
   const params = new URLSearchParams({ scope, limit: '50' });
   if (cursor) params.set('cursor', cursor);
   return apiRequest<Page<MemberLog>>(`/api/member/logs?${params.toString()}`);
+}
+
+/** The Manage page (#44): every log but other members' drafts, with the feed's filters and a status. */
+export function listManagedLogs(status: LogStatus | '', filters: LogFilters, cursor?: string | null) {
+  const params = filterParams(filters);
+  params.set('limit', '50');
+  if (status) params.set('status', status);
+  if (cursor) params.set('cursor', cursor);
+  return apiRequest<Page<MemberLog> & { total: number }>(`/api/member/logs/manage?${params.toString()}`);
 }
 
 export const getMemberLog = (id: string, signal?: AbortSignal) => apiRequest<MemberLog>(`/api/member/logs/${encodeURIComponent(id)}`, { signal });
