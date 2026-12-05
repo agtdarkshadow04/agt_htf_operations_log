@@ -415,9 +415,11 @@ beside it, ticked: in the review queue, on My logs and the Manage page, and in t
 it to publish quietly. Publishing a log again (after unpublishing it) never announces it again. The
 [sheet import](#importing-the-google-sheet) offers the box unticked, for the imported published logs.
 
-An announcement is one message: the log's title, linked to its page, its date with the AGT stardate, its place,
-significance, event type and reporting traveller, and the start of its text. It mentions nobody, even when the text has
-`@everyone`, and it never contains anything the public log page does not show.
+An announcement is one message: the log's title in bold, the start of its text followed by a **Read full log** link to
+the log's page, then its date with the AGT stardate, its place, significance, event type and reporting traveller. The
+log's text is shown as written, never as Discord formatting, so the **Read full log** link is the message's only link.
+It mentions nobody, even when the text has `@everyone`, and it never contains anything the public log page does not
+show.
 
 ### Delivery
 
