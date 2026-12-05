@@ -7,7 +7,7 @@ import type { LogStatus } from '../lib/logRules';
 import { emptyFilters } from '../lib/logSearch';
 import type { LogFilters } from '../lib/logSearch';
 import { formatLogDate, formatTimestamp, pageHref } from '../lib/logView';
-import { deleteLog, listManagedLogs, listMemberLogs, reviewRevision, transitionLog, withdrawRevision } from '../lib/memberApi';
+import { deleteLog, listManagedLogs, listMemberLogs, publishLog, reviewRevision, transitionLog, withdrawRevision } from '../lib/memberApi';
 import type { LogTransition, RevisionAction } from '../lib/memberApi';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
@@ -27,6 +27,8 @@ interface PageProps {
   onChanged: () => void;
   /** A status message from the page that sent the reader here, e.g. after a submission. */
   initialMessage?: string;
+  /** Discord announcements are available (#36): a first publication offers **Notify Discord**. */
+  discordAvailable?: boolean;
 }
 
 /** What an action does: a status change, a deletion, or a step of a revision (#9). */
@@ -50,7 +52,7 @@ const TRANSITIONS: Record<string, LogTransition> = {
  * `?page=my-logs` and `?page=review` (#9), and the Managers' `?page=manage` (#44): the same list, with the member's own
  * logs, the review queue, or every log but other members' drafts, searched like the feed and filtered by status.
  */
-function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChanged, initialMessage = '' }: PageProps & { scope: 'mine' | 'queue' | 'manage' }) {
+function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChanged, initialMessage = '', discordAvailable = false }: PageProps & { scope: 'mine' | 'queue' | 'manage' }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [logs, setLogs] = useState<MemberLog[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -63,6 +65,8 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
   const [filters, setFilters] = useState<LogFilters>(emptyFilters);
   const [statusFilter, setStatusFilter] = useState<LogStatus | ''>('');
   const [total, setTotal] = useState<number | null>(null);
+  /** The logs whose **Notify Discord** box is unticked (#36); ticked by default. */
+  const [quiet, setQuiet] = useState<ReadonlySet<string>>(new Set());
   /** Counts the list's requests, so an answer to an older search or status filter is dropped. */
   const requestRef = useRef(0);
   const status = (log: MemberLog) => (t as Record<string, string>)[`status.${log.status}`] ?? log.status;
@@ -119,6 +123,10 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
           'revision-accept': t.revisionAccepted, 'revision-request-changes': t.revisionReturned, 'revision-reject': t.revisionRejected,
           'revision-withdraw': t.revisionWithdrawn,
         } as Record<string, string>)[action]);
+      } else if (action === 'publish') {
+        const result = await publishLog(log, offersNotify(log) && !quiet.has(log.id));
+        replace(result.log, scope !== 'queue');
+        setMessage(result.announcementQueued ? t.logPublishedAnnounced : t.logPublished);
       } else {
         const result = await transitionLog(log, action, text);
         // The queue keeps only submitted logs; My logs keeps them all, Manage those its status filter shows.
@@ -139,6 +147,9 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
       setProblem(errorText(error, t));
     }
   };
+
+  /** A first publication, while Discord announcements are available, can be announced (#36). */
+  const offersNotify = (log: MemberLog) => discordAvailable && log.firstPublishedAt === null && log.actions.includes('publish');
 
   const ask = (log: MemberLog, action: ListAction) => {
     setNote('');
@@ -241,6 +252,16 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
                       <a className="button button-secondary" href={pageHref('write', log.id)} onClick={(event) => inAppClick(event, () => onEdit(log.id))}>
                         {t.edit}
                       </a>
+                    )}
+                    {offersNotify(log) && (
+                      <label className="notify-discord">
+                        <input type="checkbox" checked={!quiet.has(log.id)} onChange={(change) => setQuiet((current) => {
+                          const next = new Set(current);
+                          if (change.target.checked) next.delete(log.id); else next.add(log.id);
+                          return next;
+                        })} />
+                        {t.notifyDiscord}
+                      </label>
                     )}
                     {log.actions.filter((action) => action in TRANSITIONS).map((action) => (
                       <button key={action} className={action === 'publish' || action === 'submit' ? 'button button-primary' : 'button button-secondary'}

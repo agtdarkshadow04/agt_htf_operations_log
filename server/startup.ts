@@ -2,6 +2,7 @@
  * Server log entries written at startup (AGT web app spec LOG-8, AUTH-6). Kept
  * out of index.ts so tests can check them.
  */
+import { discordMissingName, discordStatus } from './discord';
 import { existsSync, readFileSync } from 'node:fs';
 import type { FastifyBaseLogger } from 'fastify';
 import { restoreFailedMarkerPath } from './backup';
@@ -82,6 +83,13 @@ export function logStartup(log: FastifyBaseLogger, context: AppContext, info: St
   if (iam.enabled && !iam.available) {
     log.warn({ source: 'config', missing: iam.missing.map(iamMissingName) },
       `AGT sign-in is on but not available: set ${iam.missing.map(iamMissingName).join(', ')}.`);
+  }
+
+  // #36: Discord announcements are on but cannot work; name what is missing, never the webhook URL.
+  const discord = discordStatus(context);
+  if (discord.enabled && !discord.available) {
+    log.warn({ source: 'config', missing: discord.missing.map(discordMissingName) },
+      `Discord announcements are on but not available: set ${discord.missing.map(discordMissingName).join(', ')}.`);
   }
 
   log.info({

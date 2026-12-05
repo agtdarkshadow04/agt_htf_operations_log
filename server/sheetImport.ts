@@ -54,6 +54,8 @@ export interface ImportReport {
   /** New logs by status: to be imported (preview) or imported. */
   counts: Record<ImportStatus, number>;
   alreadyImported: number;
+  /** Discord announcements queued (#36). */
+  announced: number;
   problemCount: number;
   problems: ImportProblem[];
   ignoredColumns: string[];
@@ -78,7 +80,7 @@ function plan(db: Db, text: string) {
   return { sheet, rows };
 }
 
-function report(action: 'preview' | 'import', imported: boolean, planned: ReturnType<typeof plan>): ImportReport {
+function report(action: 'preview' | 'import', imported: boolean, planned: ReturnType<typeof plan>, announced = 0): ImportReport {
   const counts: Record<ImportStatus, number> = { published: 0, rejected: 0, submitted: 0 };
   for (const row of planned.rows) if (row.outcome === 'new') counts[row.status] += 1;
   return {
@@ -87,6 +89,7 @@ function report(action: 'preview' | 'import', imported: boolean, planned: Return
     rows: planned.sheet.dataRows,
     counts,
     alreadyImported: planned.rows.filter((row) => row.outcome === 'already_imported').length,
+    announced,
     problemCount: planned.sheet.problems.length,
     problems: planned.sheet.problems.slice(0, MAX_LISTED_PROBLEMS),
     ignoredColumns: planned.sheet.ignoredColumns,
@@ -113,13 +116,14 @@ export function previewImport(db: Db, text: string): ImportReport {
  * Imports the new rows in one transaction, in file order after every log already stored (their `sort_key`, so the
  * published CSV keeps the sheet's order). Refused, with nothing written, while the file has any problem.
  */
-export function runImport(db: Db, text: string): ImportReport {
+export function runImport(db: Db, text: string, announce: (id: string) => boolean = () => false): ImportReport {
   const planned = plan(db, text);
   if (planned.sheet.problems.length > 0) {
     throw new HttpError(400, 'import_refused', `The file has ${planned.sheet.problems.length} problems; nothing was imported.`,
       undefined, { count: planned.sheet.problems.length });
   }
   const now = new Date().toISOString();
+  let announced = 0;
   db.transaction(() => {
     let sortKey = nextSortKey(db);
     for (const row of planned.rows) {
@@ -138,8 +142,10 @@ export function runImport(db: Db, text: string): ImportReport {
       });
       // The sheet's Admin Notes become the private note of the log's first event (#9).
       insertLogEvent(db, id, { actorType: 'import', actorId: null, actorName: 'Sheet import', action: 'imported', note: row.adminNote });
+      // #36: an imported published log is a first publication; it is announced only when the Admin asked.
+      if (row.status === 'published' && announce(id)) announced += 1;
       sortKey += 1;
     }
   })();
-  return report('import', true, planned);
+  return report('import', true, planned, announced);
 }

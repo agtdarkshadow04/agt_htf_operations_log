@@ -78,6 +78,10 @@ export const ConfigFileSchema = Type.Object({
     defaultRole: Type.Optional(MemberRoleSchema),
     roleMap: Type.Optional(Type.Record(Type.String({ minLength: 1, maxLength: 200 }), MemberRoleSchema)),
   }, { additionalProperties: false })),
+  discord: Type.Optional(Type.Object({
+    enabled: Type.Optional(Type.Boolean()),
+    timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
+  }, { additionalProperties: false })),
   logs: Type.Optional(Type.Object({
     serverRetentionDays: Type.Optional(LOG_LIMITS.serverRetentionDays),
     serverMaxEntries: Type.Optional(LOG_LIMITS.serverMaxEntries),
@@ -107,6 +111,7 @@ export const EDITABLE_SETTINGS = {
   'backup.maxUncompressedBytes': { schema: Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 }), default: 1024 ** 3, description: 'Maximum total uncompressed size of a backup ZIP in bytes.' },
   'backup.maxEntries': { schema: Type.Integer({ minimum: 1, maximum: 100_000 }), default: 10_000, description: 'Maximum number of entries in a backup ZIP.' },
   'iam.enabled': { schema: Type.Boolean(), default: false, description: 'AGT sign-in: members sign in with their AGT account through AGT IAM. Needs iam.baseUrl, iam.appId and AGT_HTF_OPERATIONS_LOG_IAM_API_KEY.' },
+  'discord.enabled': { schema: Type.Boolean(), default: false, description: 'Discord announcements (#36): post a log\'s first publication to a Discord channel. Needs AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL and site.publicUrl.' },
   'logs.serverRetentionDays': { schema: LOG_LIMITS.serverRetentionDays, default: 30, description: 'Days server log entries are kept (1–3650).' },
   'logs.serverMaxEntries': { schema: LOG_LIMITS.serverMaxEntries, default: 100_000, description: 'Maximum number of server log entries; the oldest are deleted first.' },
   'logs.auditRetentionDays': { schema: LOG_LIMITS.auditRetentionDays, default: 365, description: 'Days audit log entries are kept (at least 30).' },
@@ -148,6 +153,8 @@ export interface ResolvedConfig {
     defaultRole: MemberRole;
     roleMap: Record<string, MemberRole>;
   };
+  /** Discord announcements (#36); `discord.enabled` is a dashboard setting, the webhook URL a secret. */
+  discord: { timeoutSeconds: number };
 }
 
 /** True for `localhost`, `127.0.0.0/8` and `::1` (IAM-2). */
@@ -269,6 +276,7 @@ export function resolveConfig(
       defaultRole: file.iam?.defaultRole ?? 'Traveller',
       roleMap: file.iam?.roleMap ?? {},
     },
+    discord: { timeoutSeconds: file.discord?.timeoutSeconds ?? 10 },
   };
 }
 

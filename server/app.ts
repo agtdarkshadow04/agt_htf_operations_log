@@ -22,6 +22,7 @@ import { auditFailure, registerAudit, setAudit } from './audit';
 import type { AppContext } from './context';
 import { setting } from './context';
 import { registerOperationLock } from './dataWrite';
+import { discordStatus, scheduleDiscordSender } from './discord';
 import { HttpError, isLoopbackAddress } from './http';
 import { createLogger, scheduleRetention } from './logs';
 import { registerUploadRoutes, scheduleUploadCleanup } from './uploads';
@@ -75,6 +76,7 @@ export function publicSettings(context: AppContext): PublicSettings {
     iam: { signIn: iamStatus(context).available },
     atomFeed: context.config.publicUrl !== null,
     uploads: { enabled: context.config.publicUrl !== null, maxImageBytes: setting(context, 'uploads.maxImageBytes') as number },
+    discord: { available: discordStatus(context).available },
   };
 }
 
@@ -139,6 +141,7 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   registerAudit(app, context);
   scheduleRetention(app, context);
   scheduleUploadCleanup(app, context);
+  scheduleDiscordSender(app, context);
   await app.register(fastifyMultipart, { throwFileSizeLimit: true });
   await app.register(fastifyRateLimit, {
     global: false,

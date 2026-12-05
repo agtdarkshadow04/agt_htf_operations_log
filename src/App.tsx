@@ -37,6 +37,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   htfUrl: 'https://www.nms-htf.com',
   iam: { signIn: false },
   atomFeed: false,
+  discord: { available: false },
   uploads: { enabled: false, maxImageBytes: 10 * 1024 * 1024 },
 };
 
@@ -350,15 +351,15 @@ function App() {
               onCreated={(id) => window.history.replaceState(null, '', pageHref('write', id))}
               onDone={(message) => { refreshCounts(); openPage('my-logs', undefined, message); }} />
           ) : page === 'my-logs' ? (
-            <MyLogsPage key={`mine-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+            <MyLogsPage key={`mine-${visit}`} discordAvailable={publicSettings.discord.available} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
               onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
           ) : page === 'manage' ? (
             roleAtLeast(member.role, 'Manager') ? (
-              <ManagePage key={`manage-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+              <ManagePage key={`manage-${visit}`} discordAvailable={publicSettings.discord.available} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
                 onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
             ) : <p className="error-note" role="alert">{translations['error.forbidden']}</p>
           ) : (
-            <ReviewPage key={`queue-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+            <ReviewPage key={`queue-${visit}`} discordAvailable={publicSettings.discord.available} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
               onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
           )
         ) : page === 'login' || memberPage ? (

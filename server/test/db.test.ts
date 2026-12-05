@@ -52,6 +52,31 @@ describe('database migrations', () => {
     }
   });
 
+  it('backfills first_published_at for every log published before (0009, #36)', () => {
+    const db = new Database(path.join(dir, 'discord.sqlite'));
+    try {
+      db.pragma('foreign_keys = ON');
+      runMigrations(db, undefined, MIGRATIONS.filter((candidate) => candidate.version <= 8));
+      const at = '2026-01-01T00:00:00.000Z';
+      const insert = db.prepare(`INSERT INTO logs (id, status, title, body, start_date, significance, event_type, galaxy, reporting_traveller,
+        published_at, created_at, updated_at) VALUES (?, ?, 'T', 'B', '2026-06-05', 'Low', 'Lore', 'Hyades', 'R', ?, ?, ?)`);
+      const ids = ['1a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', '2a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', '3a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', '4a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c'];
+      insert.run(ids[0], 'published', '2026-02-01T00:00:00.000Z', at, at);
+      insert.run(ids[1], 'unpublished', '2026-03-01T00:00:00.000Z', at, at);
+      insert.run(ids[2], 'submitted', null, at, at);
+      insert.run(ids[3], 'unpublished', null, at, '2026-05-01T00:00:00.000Z');
+      // Published first on 1 April, then unpublished: the first published event wins over published_at.
+      db.prepare(`INSERT INTO log_events (id, log_id, actor_type, actor_id, actor_name, action, created_at)
+        VALUES ('5a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', ?, 'admin', NULL, 'admin', 'published', '2026-04-01T00:00:00.000Z')`).run(ids[3]);
+      assert.equal(runMigrations(db), SCHEMA_VERSION);
+      const first = (id: string) => (db.prepare('SELECT first_published_at FROM logs WHERE id = ?').get(id) as { first_published_at: string | null }).first_published_at;
+      assert.deepEqual(ids.map(first), ['2026-02-01T00:00:00.000Z', '2026-03-01T00:00:00.000Z', null, '2026-04-01T00:00:00.000Z']);
+      assert.deepEqual(db.prepare('SELECT count(*) AS n FROM log_announcements').get(), { n: 0 });
+    } finally {
+      db.close();
+    }
+  });
+
   it('rebuilds members for the Manager role without losing a row or a reference to it (0008, #44)', () => {
     const db = new Database(path.join(dir, 'manager.sqlite'));
     try {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { IamStatus } from '../lib/api';
+import type { DiscordAdminStatus, IamStatus } from '../lib/api';
 import { apiRequest } from '../lib/client';
 import { formatTranslation } from '../translations';
 import { errorMessage, useAdmin } from './context';
@@ -7,6 +7,10 @@ import { errorMessage, useAdmin } from './context';
 /** Where the operator sets what AGT sign-in is missing (IAM-1). */
 const iamMissingName = (missing: IamStatus['missing'][number]) =>
   (missing === 'apiKey' ? 'AGT_HTF_OPERATIONS_LOG_IAM_API_KEY' : `iam.${missing}`);
+
+/** Where the operator sets what Discord announcements are missing (#36). */
+const discordMissingName = (missing: DiscordAdminStatus['missing'][number]) =>
+  (missing === 'webhookUrl' ? 'AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL' : 'site.publicUrl');
 
 interface SettingState {
   key: string;
@@ -28,15 +32,36 @@ export function SettingsPanel() {
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [message, setMessage] = useState<{ error: boolean; text: string }>({ error: false, text: '' });
   const [iam, setIam] = useState<IamStatus | null>(null);
+  const [discord, setDiscord] = useState<DiscordAdminStatus | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ error: boolean; text: string }>({ error: false, text: '' });
 
-  // IAM-1: AGT sign-in's status, next to its toggle.
+  // IAM-1: AGT sign-in's status, next to its toggle; #36: Discord announcements' status, next to theirs.
   const loadIam = useCallback(async () => {
     try {
       setIam(await apiRequest<IamStatus>('/api/admin/iam'));
     } catch {
       setIam(null);
     }
+    try {
+      setDiscord(await apiRequest<DiscordAdminStatus>('/api/admin/discord'));
+    } catch {
+      setDiscord(null);
+    }
   }, []);
+
+  const sendTest = async () => {
+    setTesting(true);
+    setTestResult({ error: false, text: '' });
+    try {
+      const result = await apiRequest<{ sent: boolean; error: string }>('/api/admin/discord/test', { method: 'POST' });
+      setTestResult(result.sent ? { error: false, text: t.discordTestSent } : { error: true, text: formatTranslation(t.discordTestFailed, { reason: result.error }) });
+    } catch (error) {
+      setTestResult({ error: true, text: errorMessage(error, admin) });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const load = useCallback(async () => {
     void loadIam();
@@ -85,6 +110,22 @@ export function SettingsPanel() {
                     {iam.available ? t.iamStatusAvailable : !iam.enabled ? t.iamStatusOff
                       : formatTranslation(t.iamStatusMissing, { missing: iam.missing.map(iamMissingName).join(', ') })}
                   </p>
+                )}
+                {state.key === 'discord.enabled' && discord && (
+                  <>
+                    <p className={discord.enabled && !discord.available ? 'admin-notice danger' : 'admin-notice'} role="status">
+                      {discord.available ? t.discordStatusAvailable : !discord.enabled ? t.discordStatusOff
+                        : formatTranslation(t.discordStatusMissing, { missing: discord.missing.map(discordMissingName).join(', ') })}
+                    </p>
+                    <p className="field-help">{formatTranslation(t.discordCounts, discord.announcements)}</p>
+                    {discord.available && (
+                      <div className="admin-toolbar">
+                        <button className="button button-secondary" type="button" disabled={testing} onClick={() => void sendTest()}>{t.discordTest}</button>
+                      </div>
+                    )}
+                    <div role="status">{testResult.text && !testResult.error && <p className="settings-import-status">{testResult.text}</p>}</div>
+                    {testResult.text && testResult.error && <p className="error-note" role="alert">{testResult.text}</p>}
+                  </>
                 )}
               </div>
               <div className="admin-toolbar">

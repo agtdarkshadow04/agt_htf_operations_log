@@ -171,6 +171,9 @@ export const PublicSettingsSchema = Type.Object({
     enabled: Type.Boolean({ description: 'True while members can upload images (`site.publicUrl` is set, #10).' }),
     maxImageBytes: Type.Integer({ description: 'The largest image accepted (`uploads.maxImageBytes`).' }),
   }),
+  discord: Type.Object({
+    available: Type.Boolean({ description: 'True while Discord announcements are on and configured (#36): publish actions offer Notify Discord.' }),
+  }),
 });
 
 export const SettingStateSchema = Type.Object({
@@ -224,6 +227,7 @@ export const UploadSchema = Type.Object({
 export const ImportFormSchema = Type.Object({
   file: Type.String({ format: 'binary', description: 'A CSV download of the HTF sheet (ProcessingLogs, ProcessedLogs or Form Responses 1), at most 1 MiB: text/csv, text/plain or application/vnd.ms-excel.' }),
   action: Type.Optional(Type.Union([Type.Literal('preview'), Type.Literal('import')], { default: 'preview' })),
+  notify: Type.Optional(Type.Union([Type.Literal('true'), Type.Literal('false')], { default: 'false', description: 'Announce the imported published logs on Discord (#36); off by default.' })),
 });
 
 const ImportStatusSchema = Type.Union([Type.Literal('published'), Type.Literal('rejected'), Type.Literal('submitted')]);
@@ -235,6 +239,7 @@ export const ImportReportSchema = Type.Object({
   counts: Type.Object({ published: Type.Integer(), rejected: Type.Integer(), submitted: Type.Integer() },
     { description: 'New logs by status: Publish? Y is published, N rejected, empty submitted for review.' }),
   alreadyImported: Type.Integer({ description: 'Rows an earlier import already brought in; they are skipped.' }),
+  announced: Type.Integer({ description: 'Discord announcements the import queued (#36); 0 for a preview.' }),
   problemCount: Type.Integer(),
   problems: Type.Array(Type.Object({
     row: Type.Integer({ description: '1-based row in the file.' }),
@@ -419,6 +424,23 @@ export const IamStatusSchema = Type.Object({
   missing: Type.Array(Type.Union([Type.Literal('baseUrl'), Type.Literal('appId'), Type.Literal('apiKey')])),
 }, { description: 'AGT sign-in\'s status (IAM-1).' });
 
+// ------------------------------------------------------------------ Discord announcements (#36)
+
+export const DiscordStatusSchema = Type.Object({
+  enabled: Type.Boolean({ description: 'The effective `discord.enabled` setting.' }),
+  available: Type.Boolean({ description: 'Enabled and configured: first publications can be announced.' }),
+  missing: Type.Array(Type.Union([Type.Literal('webhookUrl'), Type.Literal('publicUrl')]), {
+    description: '`webhookUrl`: AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL is not set; `publicUrl`: site.publicUrl is not set.',
+  }),
+  announcements: Type.Object({ pending: Type.Integer(), sent: Type.Integer(), failed: Type.Integer() },
+    { description: 'Announcements by status.' }),
+}, { description: 'Discord announcements\' status (#36). Never the webhook URL.' });
+
+export const DiscordTestResultSchema = Type.Object({
+  sent: Type.Boolean(),
+  error: Type.String({ description: 'Empty when sent; otherwise a code: timeout, unreachable, response_too_large, rate_limited or http_<status>.' }),
+});
+
 // ------------------------------------------------------------------ writing and review (#9)
 
 const LogStatusSchema = Type.Union([
@@ -455,6 +477,10 @@ export const LogUpdateSchema = Type.Object({
   ...logContentFields,
 }, { additionalProperties: false });
 export const LogVersionSchema = Type.Object({ version: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });
+export const LogPublishSchema = Type.Object({
+  version: Type.Integer({ minimum: 1 }),
+  notify: Type.Optional(Type.Boolean({ default: true, description: 'Announce the log on Discord if this is its first publication and announcements are available (#36).' })),
+}, { additionalProperties: false });
 export const LogNoteSchema = Type.Object({
   version: Type.Integer({ minimum: 1 }),
   note: Type.Optional(Type.String({ maxLength: 5000, description: 'A review note for the author: required to request changes.' })),
@@ -518,6 +544,7 @@ export const MemberLogSchema = Type.Object({
   sortKey: Nullable(Type.Integer({ description: 'The log\'s place in the published CSV, given at its first submission.' })),
   submittedAt: Nullable(Timestamp),
   publishedAt: Nullable(Timestamp),
+  firstPublishedAt: Type.Union([Timestamp, Type.Null()], { description: 'When the log was first published (#36); null while it never was, so its next publication can be announced on Discord.' }),
   createdAt: Timestamp,
   updatedAt: Timestamp,
   events: Type.Array(LogEventSchema, { description: 'The log\'s history, oldest first.' }),
@@ -526,6 +553,11 @@ export const MemberLogSchema = Type.Object({
 });
 
 export const MemberLogResultSchema = Type.Object({ log: MemberLogSchema, notices: Type.Array(FieldErrorSchema) });
+export const PublishResultSchema = Type.Object({
+  log: MemberLogSchema,
+  notices: Type.Array(FieldErrorSchema),
+  announcementQueued: Type.Boolean({ description: 'True when the publication queued a Discord announcement (#36).' }),
+});
 export const MemberLogPageSchema = Type.Object({ items: Type.Array(MemberLogSchema), nextCursor: Nullable(Type.String()) });
 export const MemberLogListQuery = Type.Object({
   scope: Type.Optional(Type.Union([Type.Literal('mine'), Type.Literal('queue')], { default: 'mine', description: '`mine`: the caller\'s logs, last changed first; `queue`: submitted logs, oldest first (Archivists).' })),

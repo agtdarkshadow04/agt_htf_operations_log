@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { DiscordStatus } from '../lib/api';
 import { apiRequest } from '../lib/client';
 import { formatLogDate } from '../lib/logView';
 import type { ImportProblem } from '../lib/sheetImport';
@@ -15,6 +16,8 @@ interface ImportReport {
   rows: number;
   counts: Record<ImportStatus, number>;
   alreadyImported: number;
+  /** Published logs whose Discord announcement the import queued (#36). */
+  announced: number;
   problemCount: number;
   problems: ImportProblem[];
   ignoredColumns: string[];
@@ -36,11 +39,19 @@ export function ImportPanel() {
   const [message, setMessage] = useState('');
   const [done, setDone] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Discord announcements are available (#36): the import offers **Notify Discord**, unticked. */
+  const [discordAvailable, setDiscordAvailable] = useState(false);
+  const [notify, setNotify] = useState(false);
+
+  useEffect(() => {
+    apiRequest<DiscordStatus>('/api/admin/discord').then((discord) => setDiscordAvailable(discord.available)).catch(() => setDiscordAvailable(false));
+  }, []);
 
   const send = async (action: 'preview' | 'import') => {
     if (!file) return;
     const body = new FormData();
     body.set('action', action);
+    if (action === 'import') body.set('notify', String(discordAvailable && notify));
     body.set('file', file, file.name);
     setBusy(true);
     setMessage('');
@@ -50,7 +61,10 @@ export function ImportPanel() {
       setReport(result);
       if (action === 'import') {
         const imported = result.counts.published + result.counts.rejected + result.counts.submitted;
-        setDone(formatTranslation(t.importDone, { count: imported }));
+        setDone([
+          formatTranslation(t.importDone, { count: imported }),
+          ...(result.announced > 0 ? [formatTranslation(t.importAnnounced, { count: result.announced })] : []),
+        ].join(' '));
         // The same file again: every row is now already imported.
         setReport({ ...result, counts: { published: 0, rejected: 0, submitted: 0 }, alreadyImported: result.alreadyImported + imported,
           logs: result.logs.map((log) => ({ ...log, outcome: 'already_imported' })) });
@@ -117,6 +131,12 @@ export function ImportPanel() {
               <p className="admin-notice">{t.importNothingNew}</p>
             ) : (
               <div className="admin-toolbar">
+                {discordAvailable && report.counts.published > 0 && (
+                  <label className="admin-checkbox">
+                    <input type="checkbox" checked={notify} onChange={(change) => setNotify(change.target.checked)} />
+                    {formatTranslation(t.importNotifyDiscord, { count: report.counts.published })}
+                  </label>
+                )}
                 <button className="button button-primary" type="button" disabled={busy} onClick={() => void send('import')}>
                   {formatTranslation(t.importButton, { count: newLogs })}
                 </button>

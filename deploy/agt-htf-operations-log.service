@@ -14,7 +14,7 @@ Group=agt-htf-operations-log
 WorkingDirectory=/opt/agt-htf-operations-log
 Environment=NODE_ENV=production
 Environment=AGT_HTF_OPERATIONS_LOG_CONFIG_FILE=/etc/agt-htf-operations-log/config.yaml
-# Secrets and bootstrap values (AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD, AGT_HTF_OPERATIONS_LOG_IAM_API_KEY). Optional: the leading "-".
+# Secrets and bootstrap values (AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD, AGT_HTF_OPERATIONS_LOG_IAM_API_KEY, AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL). Optional: the leading "-".
 EnvironmentFile=-/etc/agt-htf-operations-log/.env
 ExecStart=/usr/bin/node dist-server/index.mjs
 Restart=on-failure

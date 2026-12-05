@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { MemberLog } from '../lib/api';
+import type { DiscordStatus, MemberLog } from '../lib/api';
 import { ApiError, apiDownload, apiRequest } from '../lib/client';
 import { parseCsv } from '../lib/csv';
 import { MAX_NOTE_LENGTH } from '../lib/logRules';
@@ -34,6 +34,15 @@ export function OperationsLogsPanel() {
   const [pending, setPending] = useState<{ log: MemberLog; action: Action } | null>(null);
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState('');
+  /** Discord announcements are available (#36): a first publication offers **Notify Discord**. */
+  const [discordAvailable, setDiscordAvailable] = useState(false);
+  /** The logs whose **Notify Discord** box is unticked; ticked by default. */
+  const [quiet, setQuiet] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    apiRequest<DiscordStatus>('/api/admin/discord').then((discord) => setDiscordAvailable(discord.available)).catch(() => setDiscordAvailable(false));
+  }, []);
+  const offersNotify = (log: MemberLog) => discordAvailable && log.firstPublishedAt === null && log.actions.includes('publish');
 
   const load = useCallback(async (filter: string, cursor: string | null) => {
     const params = new URLSearchParams({ limit: '50' });
@@ -62,6 +71,11 @@ export function OperationsLogsPanel() {
       if (action === 'delete') {
         await apiRequest(`/api/admin/operations-logs/${log.id}?version=${log.version}`, { method: 'DELETE' });
         setMessage({ error: false, text: pt.logDeleted });
+      } else if (action === 'publish') {
+        const result = await apiRequest<{ announcementQueued: boolean }>(`/api/admin/operations-logs/${log.id}/publish`, {
+          method: 'POST', json: { version: log.version, notify: offersNotify(log) && !quiet.has(log.id) },
+        });
+        setMessage({ error: false, text: result.announcementQueued ? pt.logPublishedAnnounced : pt.logPublished });
       } else {
         await apiRequest(`/api/admin/operations-logs/${log.id}/${action}`, {
           method: 'POST', json: text === undefined ? { version: log.version } : { version: log.version, note: text },
@@ -147,6 +161,16 @@ export function OperationsLogsPanel() {
                 <div className="admin-toolbar">
                   {log.status === 'published' && (
                     <a className="button button-secondary" href={`/${logHref(log.id)}`} target="_blank" rel="noopener noreferrer">{t.logsView}</a>
+                  )}
+                  {offersNotify(log) && (
+                    <label className="admin-checkbox">
+                      <input type="checkbox" checked={!quiet.has(log.id)} onChange={(change) => setQuiet((current) => {
+                        const next = new Set(current);
+                        if (change.target.checked) next.delete(log.id); else next.add(log.id);
+                        return next;
+                      })} />
+                      {pt.notifyDiscord}
+                    </label>
                   )}
                   {log.actions.filter((action) => action in ACTIONS).map((action) => (
                     <button key={action} type="button"
