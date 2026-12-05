@@ -69,13 +69,17 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 | --- | --- |
 | Visitor | Read the public feed, log pages, traveller/civilization pages, the CSV and the Atom feed |
 | **Traveller** (member) | Everything a visitor can; write logs (always reported under their own Traveller name), keep drafts, submit them for review, edit their own logs until published, revise and resubmit rejected ones, propose changes to their own published logs; withdraw or delete their own logs before publication; upload images to their own logs |
-| **Archivist** (member) | Everything a Traveller can; set any Reporting Traveller; see the review queue; edit any log; publish (their own logs included), request changes, reject, unpublish, delete; write review notes |
-| **Admin** (AUTH-1) | The dashboard: members, settings, the sheet import, logs, backups. The Admin can also publish and unpublish from a **Logs** tab |
+| **Archivist** (member) | Everything a Traveller can; set any Reporting Traveller; see the review queue; edit any log in review or unpublished; publish (their own logs included), request changes, reject, unpublish, delete; write review notes; propose a change to any published log and accept it, from the log's page |
+| **Manager** (member, 1.1.0, #44) | Everything an Archivist can; the **Manage** page: every log but other members' drafts, imported logs included; edit any log directly in any status but draft, published logs included (in place, no revision; the history records the edit); publish and unpublish any log |
+| **Admin** (AUTH-1) | The dashboard: members, settings, the sheet import, logs, backups. The Admin can also publish, unpublish, reject and delete from the **Operations logs** tab, but never edits content: the Admin stays separate from members, as the AGT spec has it |
 
-- Roles are `Traveller < Archivist` in `src/lib/api.ts` with `roleAtLeast()` (MEM-1). Only the Admin creates local
-  members; AGT members are created by their first sign-in (IAM-7).
+- Roles are `Traveller < Archivist < Manager` in `src/lib/api.ts` with `roleAtLeast()` (MEM-1; Manager from 1.1.0,
+  #44). Only the Admin creates local members; AGT members are created by their first sign-in (IAM-7).
+- A Manager decides on a published log's open revision (accept or reject) before editing the log directly, so a
+  proposed change never silently disappears. Drafts stay private from Managers as from Archivists.
 - `iam.defaultRole: Traveller`; `config.example.yaml` shows `iam.roleMap` keyed by IAM tiers
-  (`READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2`, `ADMIN`), e.g. `SUBADMIN1` and up → `Archivist` (IAM-7).
+  (`READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2`, `ADMIN`), e.g. `SUBADMIN1`/`SUBADMIN2` → `Archivist` and, from 1.1.0,
+  `ADMIN` → `Manager` (IAM-7). The default `iam.roleMap` stays empty: installations map tiers themselves.
 - No security levels (MEM-2): every published log is public.
 - No anonymous writes, so no ALTCHA (§11). The Google Form is closed at cut-over (§10).
 - A member has a **Traveller name**: for AGT members their `username` (the AGT Traveller Name, MEM-6); for local
@@ -178,7 +182,8 @@ no second JSON route was added (#8). Uploaded image URLs arrive with uploads (#1
    rejected log. A **My logs** badge in the header counts logs waiting for the author (changes requested), because
    the server sends no email or messages. Editing a published log creates a
    **revision**: the published text stays live until an Archivist accepts it. Every change carries `version`
-   (`409 conflict` otherwise).
+   (`409 conflict` otherwise). Every published log's page offers **Propose a change** to its author and to Archivists
+   (1.1.0, #44), imported logs included; Managers get **Edit** there instead.
 4. **Review queue** (`?page=review`, Archivists): submitted logs and revisions, oldest first, with a side-by-side
    diff for revisions; **Publish**, **Request changes** (note required), **Reject**, **Unpublish**, **Delete** (with a
    confirmation), and edit before publishing (the sheet's "Report Text (Edited)" step). The queue count shows in the header for Archivists.
@@ -203,7 +208,10 @@ no second JSON route was added (#8). Uploaded image URLs arrive with uploads (#1
    `referrerPolicy="no-referrer"` and a placeholder when they fail; the README says visitors' browsers load them
    from their hosts (SEC-14).
 10. **Admin Logs tab**: every log in every status, publish and unpublish, delete, and a CSV preview, so the Admin can
-   run the archive without a member account.
+   run the archive without a member account. It never edits content (the Admin stays separate from members).
+11. **Manage page** (`?page=manage`, Managers, 1.1.0, #44): every log but other members' drafts, with the search and
+   filters of 6.2 and a status filter; per log **Edit** (directly, published logs included), **Publish**/**Unpublish**,
+   **Delete** and **History**. It is what makes the imported archive editable.
 
 ### 6.2 Additions (all in 1.0)
 
@@ -261,8 +269,10 @@ returned by `GET /api/settings/public` for the UI:
 
 ## 9. Delivery plan
 
-Tracked in agtdarkshadow04/agt_htf_operations_log#2, with a sub-issue per step and per addition; each is one or more PRs (WF-3). The app starts at `0.1.0`
-(VER-7) and releases `1.0.0` when it goes live.
+Tracked in agtdarkshadow04/agt_htf_operations_log#2, with a sub-issue per step and per addition; each is one or more PRs (WF-3). The app started at `0.1.0`
+(VER-7) and released `1.0.0`. Testing the deployed 1.0.0 showed two gaps, so the cut-over moved to **1.1.0**: the
+header brand did not link home (1.0.1, #43), and nobody could edit a published log written by someone else, the
+imported archive included (the Manager role, 1.1.0, #44). Discord announcements (#36) follow in 1.2.0.
 
 | Step | Contents | Depends on |
 | --- | --- | --- |
@@ -277,7 +287,11 @@ Tracked in agtdarkshadow04/agt_htf_operations_log#2, with a sub-issue per step a
 | 8. Sheet import | The Import tab, preview, idempotent import, fixtures cut from the uploaded sheet | 4 |
 | 9. History App promotion | `site.historyAppUrl`, banner, header/footer/log links | 4 |
 | 10. Additions | Search and filters, traveller/civilization pages, Atom feed, timeline, glyphs, statistics, duplicate notice (each its own PR) | 4–6 |
-| 11. Cut-over and 1.0.0 | Release PR with TEST-6..TEST-9; deploy; import the sheet; compare the app's CSV with the sheet's byte for byte; point consumers of the sheet's CSV URL at the app; close the Google Form with a link to the app; keep the sheet read-only as an archive | all |
+| 11. Release 1.0.0 | Release PR with TEST-6..TEST-9 (done, `v1.0.0`) | all |
+| 12. 1.0.1 | The header brand links to the home page (#43) | 11 |
+| 13. 1.1.0: Manager | The Manager role and the Manage page; **Propose a change** on every published log; the `members` rebuild for the new role (#44) | 11 |
+| 14. Cut-over on 1.1.0 | Deploy 1.1.0; import the sheet; compare the app's CSV with the sheet's byte for byte; point consumers of the sheet's CSV URL at the app; close the Google Form with a link to the app; keep the sheet read-only as an archive (#20) | 12, 13 |
+| 15. 1.2.0: Discord | Discord announcements of first-published logs, a permanent deviation (#36) | 14 |
 
 Every PR runs `npm run check`, and every UI change `npm run test:e2e` (TEST-6).
 
@@ -285,5 +299,6 @@ Every PR runs `npm run check`, and every UI change `npm run test:e2e` (TEST-6).
 
 None blocking. Decided with the maintainer: the CSV format (golden file in this PR), roles, images, the teal theme
 with red errors and sparing magenta, re-review of edits, the logo and its credit, the repository name, who sets the
-Reporting Traveller, Archivists publishing their own logs, and the 1.0 scope. Raise new questions in the
+Reporting Traveller, Archivists publishing their own logs, the 1.0 scope, and (after 1.0.0) the Manager role, its
+editing of published logs, the Admin staying separate, and the cut-over on 1.1.0. Raise new questions in the
 sub-issue they belong to.
