@@ -30,10 +30,10 @@ Decisions already taken with the maintainer:
 | Question | Decision |
 | --- | --- |
 | CSV format | **ProcessedLogs**, reproduced byte for byte (§5) |
-| Who publishes | A member role, **Archivist** (e.g. the HTF Internal Records Division), and the Admin |
+| Who publishes | A member role, **Archivist** (e.g. the HTF Internal Records Division), the **Manager** (from 1.1.0, #44), and the Admin |
 | Images | **URLs and uploads**: URLs as today, plus PNG/JPEG/WebP/GIF uploads (SEC-9) |
 | Theme | **AGT layout, HTF accents**: AGT components and layout; HTF logo, brand name and a **teal** accent everywhere the AGT theme uses orange or red, with **red kept for errors and danger** and **magenta** used sparingly (§8) |
-| Edits to published logs | **Re-review**: the published text stays live, and in the CSV, until an Archivist accepts the edit |
+| Edits to published logs | **Re-review**: the published text stays live, and in the CSV, until an Archivist accepts the edit. Exception from 1.1.0 (#44): a **Manager** edits a published log directly, and the edit reaches the log and the CSV at once (the history records it) |
 | History App | Its internals are out of scope: the app publishes the CSV exactly as the sheet does, and links to the History App |
 | HTF logo | `public/HtfLogo.png`, supplied by its copyright holder; README credit "HTF logo © AGTDarkShadow04, all rights reserved; used only in HTF apps" |
 | Repository name | `agtdarkshadow04/agt_htf_operations_log` (NAME-2), renamed from `htf_operations_log`; GitHub redirects the old name |
@@ -69,14 +69,14 @@ supported; AGT sign-in is off by default (`iam.enabled`).
 | --- | --- |
 | Visitor | Read the public feed, log pages, traveller/civilization pages, the CSV and the Atom feed |
 | **Traveller** (member) | Everything a visitor can; write logs (always reported under their own Traveller name), keep drafts, submit them for review, edit their own logs until published, revise and resubmit rejected ones, propose changes to their own published logs; withdraw or delete their own logs before publication; upload images to their own logs |
-| **Archivist** (member) | Everything a Traveller can; set any Reporting Traveller; see the review queue; edit any log in review or unpublished; publish (their own logs included), request changes, reject, unpublish, delete; write review notes; propose a change to any published log and accept it, from the log's page |
-| **Manager** (member, 1.1.0, #44) | Everything an Archivist can; the **Manage** page: every log but other members' drafts, imported logs included; edit any log directly in any status but draft, published logs included (in place, no revision; the history records the edit); publish and unpublish any log |
-| **Admin** (AUTH-1) | The dashboard: members, settings, the sheet import, logs, backups. The Admin can also publish, unpublish, reject and delete from the **Operations logs** tab, but never edits content: the Admin stays separate from members, as the AGT spec has it |
+| **Archivist** (member) | Everything a Traveller can; set any Reporting Traveller; see the review queue; edit any log that is submitted, has changes requested, is rejected or is unpublished; publish (their own logs included), request changes, reject, unpublish, delete; write review notes; propose a change to any published log and accept it, from the log's page |
+| **Manager** (member, 1.1.0, #44) | Everything an Archivist can; the **Manage** page: every log but other members' drafts, imported logs included; edit any log directly in any status, published logs included, but never other members' drafts (in place, no revision; the history records the edit); publish and unpublish any log |
+| **Admin** (AUTH-1) | The dashboard: members, settings, the sheet import, logs, backups. The Admin can also publish, request changes, reject, unpublish and delete from the **Operations logs** tab, but never edits content: the Admin stays separate from members, as the AGT spec has it |
 
 - Roles are `Traveller < Archivist < Manager` in `src/lib/api.ts` with `roleAtLeast()` (MEM-1; Manager from 1.1.0,
   #44). Only the Admin creates local members; AGT members are created by their first sign-in (IAM-7).
 - A Manager decides on a published log's open revision (accept or reject) before editing the log directly, so a
-  proposed change never silently disappears. Drafts stay private from Managers as from Archivists.
+  proposed change never silently disappears. Other members' drafts stay private from Managers as from Archivists.
 - `iam.defaultRole: Traveller`; `config.example.yaml` shows `iam.roleMap` keyed by IAM tiers
   (`READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2`, `ADMIN`), e.g. `SUBADMIN1`/`SUBADMIN2` → `Archivist` and, from 1.1.0,
   `ADMIN` → `Manager` (IAM-7). The default `iam.roleMap` stays empty: installations map tiers themselves.
@@ -207,7 +207,7 @@ no second JSON route was added (#8). Uploaded image URLs arrive with uploads (#1
 9. **External images** (image URLs, mostly the NMS wiki) are rendered with `loading="lazy"`,
    `referrerPolicy="no-referrer"` and a placeholder when they fail; the README says visitors' browsers load them
    from their hosts (SEC-14).
-10. **Admin Logs tab**: every log in every status, publish and unpublish, delete, and a CSV preview, so the Admin can
+10. **Admin Logs tab**: every log in every status but draft; publish, request changes, reject, unpublish, delete; and a CSV preview, so the Admin can
    run the archive without a member account. It never edits content (the Admin stays separate from members).
 11. **Manage page** (`?page=manage`, Managers, 1.1.0, #44): every log but other members' drafts, with the search and
    filters of 6.2 and a status filter; per log **Edit** (directly, published logs included), **Publish**/**Unpublish**,
