@@ -18,20 +18,6 @@ export interface PublicSettings {
   atomFeed: boolean;
   /** Image uploads (#10): `enabled` while `site.publicUrl` is set. */
   uploads: { enabled: boolean; maxImageBytes: number };
-  /** Discord announcements (#36): `available` while they are on and configured, so publish actions offer Notify Discord. */
-  discord: { available: boolean };
-}
-
-/** Discord announcements' status (#36): whether they are on, can work, and what is missing. */
-export interface DiscordStatus {
-  enabled: boolean;
-  available: boolean;
-  missing: ('webhookUrl' | 'publicUrl')[];
-}
-
-/** `GET /api/admin/discord`: the status with the announcements by status. */
-export interface DiscordAdminStatus extends DiscordStatus {
-  announcements: { pending: number; sent: number; failed: number };
 }
 
 // ------------------------------------------------------------------ members (spec §9.4, #6)
@@ -163,8 +149,6 @@ export interface MemberLog {
   sortKey: number | null;
   submittedAt: string | null;
   publishedAt: string | null;
-  /** When the log was first published (#36); null while it never was. */
-  firstPublishedAt: string | null;
   createdAt: string;
   updatedAt: string;
   events: LogEventView[];

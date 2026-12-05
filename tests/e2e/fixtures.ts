@@ -11,9 +11,6 @@ export const WIDTHS = [300, 520, 640, 760, 1180];
 /** The fake AGT IAM (tests/e2e/fake-iam.ts) and the API key the app sends it (IAM-11). */
 export const E2E_IAM_PORT = 4182;
 export const E2E_IAM_API_KEY = 'e2e-iam-api-key-0123';
-/** The fake Discord webhook of the Discord announcement tests (#36). */
-export const E2E_DISCORD_PORT = 4183;
-export const E2E_DISCORD_PATH = '/api/webhooks/1/e2e-token';
 
 /**
  * Collects console errors, uncaught page errors and CSP violations for every test, and fails the test if there are

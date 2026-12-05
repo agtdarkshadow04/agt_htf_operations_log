@@ -6,31 +6,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
-## [1.2.0] - Unreleased
-
-### Added
-
-- **Discord announcements** ([#36](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/36)): a log's
-  first publication can be announced in a Discord channel through a webhook. Off by default (`discord.enabled`, a
-  dashboard setting); it needs the new secret `AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL` (a
-  `https://discord.com/api/webhooks/<id>/<token>` address; any other value stops the server at startup) and
-  `site.publicUrl`. `discord.timeoutSeconds` (config file only, default 10) limits the wait for Discord.
-- **Notify Discord** beside every Publish: the review queue, My logs and the Manage page, and the Admin's Operations
-  logs tab offer a ticked box on a log's first publication while announcements are available; unticking it publishes
-  without an announcement. The Import tab offers it unticked for the imported published logs. Publishing again never
-  announces a log twice.
-- The publish routes take `notify` (default `true`) and answer `announcementQueued`; `POST /api/admin/import` takes
-  `notify` (default `false`) and answers `announced`; member logs carry `firstPublishedAt`; `GET /api/settings/public`
-  carries `discord.available`. The audit log records `notify` on publications and imports.
-- `GET /api/admin/discord` (the status, what is missing, and the announcements by status) and
-  `POST /api/admin/discord/test` behind **Send test message** in Settings; the new error code
-  `409 discord_unavailable`.
-- Announcements wait in an outbox (`log_announcements`, written in the publication's transaction) and are sent every
-  15 seconds: at most 5 attempts with growing waits, Discord's `retry_after` honoured on `429`, then given up with a
-  server log warning. A restore marks waiting announcements as failed (`restored`), so a backup never announces old
-  logs. Migration `0009_discord_announcements` adds the outbox and `logs.first_published_at`, filled in for every log
-  published before.
-
 ## [1.1.0] - 2026-12-05
 
 ### Added

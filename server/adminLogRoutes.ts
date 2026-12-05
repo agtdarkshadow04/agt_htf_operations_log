@@ -13,7 +13,7 @@ import type { LogActor, MemberLog } from './memberLogs';
 import { SECURITY, errorResponses } from './openapi';
 import { getAdmin } from './repository';
 import {
-  AdminLogListQuery, AdminLogPageSchema, LogDeleteQuery, LogNoteSchema, LogVersionSchema, MemberLogResultSchema, LogPublishSchema, PublishResultSchema,
+  AdminLogListQuery, AdminLogPageSchema, LogDeleteQuery, LogNoteSchema, LogVersionSchema, MemberLogResultSchema,
   MemberLogSchema, NoContent,
 } from './schemas';
 
@@ -62,21 +62,17 @@ export function registerAdminLogRoutes(fastify: FastifyInstance, context: AppCon
         operationId: action.operationId, tags: ['writing'], summary: action.summary,
         security: SECURITY.adminWrite,
         params: LogIdParams,
-        body: action.note ? LogNoteSchema : action.path === 'publish' ? LogPublishSchema : LogVersionSchema,
-        response: { 200: action.path === 'publish' ? PublishResultSchema : MemberLogResultSchema, ...errorResponses },
+        body: action.note ? LogNoteSchema : LogVersionSchema,
+        response: { 200: MemberLogResultSchema, ...errorResponses },
       },
     }, async (request) => {
-      const { version, note, notify } = request.body as { version: number; note?: string; notify?: boolean };
+      const { version, note } = request.body as { version: number; note?: string };
       const logs = service();
       const actor = actorOf();
       const { id } = request.params;
       let log: MemberLog;
       switch (action.path) {
-        case 'publish': {
-          const result = logs.publish(actor, id, version, notify ?? true);
-          audited(request, result.log, { notify: notify ?? true, announcementQueued: result.announcementQueued });
-          return { log: result.log, notices: [], announcementQueued: result.announcementQueued };
-        }
+        case 'publish': log = logs.publish(actor, id, version); break;
         case 'request-changes': log = logs.requestChanges(actor, id, version, note ?? ''); break;
         case 'reject': log = logs.reject(actor, id, version, note ?? ''); break;
         case 'unpublish': log = logs.unpublish(actor, id, version, note ?? ''); break;

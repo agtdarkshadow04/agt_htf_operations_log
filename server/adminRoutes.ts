@@ -6,7 +6,6 @@ import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import { fieldError } from '../src/lib/errors';
 import { setAudit } from './audit';
-import { DiscordClient, discordStatus, queueAnnouncement, testPayload } from './discord';
 import { CSRF_HEADER, endSession, recoverySessionOf, startSession } from './session';
 import { discardBackup, downloadBackup, previewRestore, restoreBackup } from './backup';
 import { EDITABLE_SETTINGS, SETTING_KEYS } from './config';
@@ -18,9 +17,9 @@ import { registerLogRoutes } from './logRoutes';
 import { IMPORT_MAX_BYTES, importText, previewImport, runImport } from './sheetImport';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, checkAdminPassword, hashPassword } from './passwords';
 import { SECURITY, errorResponses } from './openapi';
-import { announcementCounts, deleteAllSessions, deleteIamMemberSessions, deleteSetting, getAdmin, setSetting, updateAdminPassword } from './repository';
+import { deleteAllSessions, deleteIamMemberSessions, deleteSetting, getAdmin, setSetting, updateAdminPassword } from './repository';
 import {
-  binaryResponse, DiscordStatusSchema, DiscordTestResultSchema, ImportFormSchema, ImportReportSchema, OkSchema, RestoreFormSchema, RestoreReportSchema, SessionSchema, SettingStateSchema, SettingsUpdateSchema,
+  binaryResponse, ImportFormSchema, ImportReportSchema, OkSchema, RestoreFormSchema, RestoreReportSchema, SessionSchema, SettingStateSchema, SettingsUpdateSchema,
 } from './schemas';
 
 /** OpenAPI metadata shared by admin routes. */
@@ -234,53 +233,13 @@ export async function registerAdminRoutes(fastify: FastifyInstance, context: App
     if (!file?.data) throw new HttpError(400, 'file_required', 'Choose the CSV file to upload.');
     const action = form.fields.action ?? 'preview';
     if (action !== 'preview' && action !== 'import') throw new HttpError(400, 'invalid_request', 'action must be preview or import.');
-    const notifyField = form.fields.notify ?? 'false';
-    if (notifyField !== 'true' && notifyField !== 'false') throw new HttpError(400, 'invalid_request', 'notify must be true or false.');
-    const notify = notifyField === 'true';
     setAudit(request, { targetType: 'import', details: { action, fileSizeBytes: file.data.length } });
     const text = importText(file);
-    const report = action === 'preview'
-      ? previewImport(context.db, text)
-      : runImport(context.db, text, (id) => queueAnnouncement(context, context.db, id, notify));
+    const report = action === 'preview' ? previewImport(context.db, text) : runImport(context.db, text);
     setAudit(request, {
-      details: {
-        rows: report.rows, counts: report.counts, alreadyImported: report.alreadyImported, problems: report.problemCount,
-        ...(action === 'import' ? { notify, announced: report.announced } : {}),
-      },
+      details: { rows: report.rows, counts: report.counts, alreadyImported: report.alreadyImported, problems: report.problemCount },
     });
     return report;
-  });
-
-  // ------------------------------------------------------------- Discord announcements (#36)
-
-  app.get('/api/admin/discord', {
-    config: { writesData: false },
-    schema: {
-      ...read('getDiscordStatus', ['admin'], 'Returns Discord announcements\' status: whether they are on, available, what is missing, and the announcements by status.'),
-      response: { 200: DiscordStatusSchema, ...errorResponses },
-    },
-  }, async () => ({ ...discordStatus(context), announcements: announcementCounts(context.db) }));
-
-  // Sends one test message now, outside any data write; the webhook URL never appears in the answer or the logs.
-  app.post('/api/admin/discord/test', {
-    config: {
-      writesData: false,
-      rateLimit: { max: context.config.rateLimits.adminUploads.max, timeWindow: context.config.rateLimits.adminUploads.windowMinutes * 60_000 },
-    },
-    schema: {
-      ...write('testDiscord', ['admin'], 'Sends a test message to the Discord webhook, when announcements are available.'),
-      response: { 200: DiscordTestResultSchema, ...errorResponses },
-    },
-  }, async (request) => {
-    setAudit(request, { targetType: 'discord' });
-    if (!discordStatus(context).available || !context.discordWebhookUrl || !context.config.publicUrl) {
-      throw new HttpError(409, 'discord_unavailable', 'Discord announcements are off or not configured.');
-    }
-    const client = new DiscordClient(context.discordWebhookUrl, context.config.discord.timeoutSeconds);
-    const result = await client.send(testPayload(context.config.publicUrl, setting(context, 'site.title')));
-    const answer = result.ok ? { sent: true, error: '' } : { sent: false, error: result.reason };
-    setAudit(request, { details: answer });
-    return answer;
   });
 
   // ------------------------------------------------------------- logs

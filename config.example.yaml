@@ -80,16 +80,6 @@
     # SUBADMIN2: Archivist
     # ADMIN: Manager
 
-# Discord announcements of first-published logs (README: Discord announcements).
-# Off by default; while it is off the server sends nothing to Discord. The
-# webhook URL goes in .env as AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL, never
-# here. Announcements also need site.publicUrl.
-# discord:
-  # On or off; can also be switched in the dashboard unless set here.
-  # enabled: false
-  # Seconds to wait for Discord's answer (1–60).
-  # timeoutSeconds: 10
-
 # ---------------------------------------------------------------------------
 # The settings below can also be edited in the admin dashboard, unless they
 # are defined here.

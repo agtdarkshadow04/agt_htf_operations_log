@@ -33,7 +33,6 @@ It wears the HTF colours, teal with a touch of magenta, on the standard AGT layo
 - [Admin dashboard](#admin-dashboard)
 - [Members](#members)
 - [AGT sign-in](#agt-sign-in)
-- [Discord announcements](#discord-announcements)
 - [Operations logs](#operations-logs)
 - [Backup & restore](#backup--restore)
 - [Logs](#logs)
@@ -233,7 +232,6 @@ Configuration comes from three places:
 | --- | --- | --- |
 | `AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD` | You, in `.env` | First-run setup only (see [First run](#first-run)). At most 1024 characters: while no admin exists, a longer value stops the server. |
 | `AGT_HTF_OPERATIONS_LOG_IAM_API_KEY` | You, in `.env` | The API key of the App ID that `iam.appId` names, for [AGT sign-in](#agt-sign-in). Sent only to `iam.baseUrl`; never logged or returned. |
-| `AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL` | You, in `.env` | The Discord webhook of [Discord announcements](#discord-announcements) (`https://discord.com/api/webhooks/<id>/<token>`; any other value stops the server). Sent only to Discord; never logged, stored, backed up or returned. |
 | `AGT_HTF_OPERATIONS_LOG_CONFIG_FILE` | `Dockerfile` / systemd unit | Path of `config.yaml` (default `./config.yaml`). |
 | `AGT_HTF_OPERATIONS_LOG_SERVER_HOST` | `Dockerfile` | Listen address when `server.host` is not in `config.yaml`. The Docker image sets `0.0.0.0`. |
 | `AGT_HTF_OPERATIONS_LOG_STATIC_DIR` | Development only | Override path to the built `dist/`. |
@@ -273,7 +271,6 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `iam.baseUrl` | none | AGT IAM's address: `https://`, or `http://` only to a loopback host; no credentials, query or fragment. |
 | `iam.appId` | none | The App ID registered for this app in AGT IAM. |
 | `iam.timeoutSeconds` | `10` | How long to wait for AGT IAM's answer (1–60). |
-| `discord.timeoutSeconds` | `10` | How long to wait for Discord's answer (1–60). See [Discord announcements](#discord-announcements). |
 | `iam.defaultRole` | `Traveller` | The role of an AGT IAM tier `iam.roleMap` does not list. |
 | `iam.roleMap` | `{}` | AGT IAM tier → role (`Traveller`, `Archivist` or `Manager`), as AGT IAM sends the tier, case included. See [AGT sign-in](#agt-sign-in). |
 
@@ -288,7 +285,6 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `site.maintainerUrl` | `https://www.nms-htf.com/about/divisions/internal-records` | Link of the maintainer credit. |
 | `site.htfUrl` | `https://www.nms-htf.com` | The main HTF website, linked from the footer. |
 | `iam.enabled` | `false` | [AGT sign-in](#agt-sign-in). Turning it off signs every AGT member out. |
-| `discord.enabled` | `false` | [Discord announcements](#discord-announcements) of first-published logs. |
 | `uploads.maxImageBytes` | `10485760` | Largest image a member can upload (1024–10485760, 10 MB). |
 | `backup.maxZipBytes` | `209715200` | Maximum backup ZIP upload (200 MB). |
 | `backup.maxUncompressedBytes` | `1073741824` | Maximum total uncompressed ZIP size (zip-bomb protection). |
@@ -391,48 +387,6 @@ member's session ends after `session.ttlHours`, or sooner when AGT IAM says so; 
 Turning `iam.enabled` off signs every AGT member out at once. Their accounts stay, and they can sign in again when it is
 back on. While AGT sign-in is on but not working (for example without the API key), AGT members cannot use their
 sessions either.
-
-## Discord announcements
-
-The app can announce a log in a Discord channel when it is **published for the first time**. It is **off by
-default**; while it is off, the server sends nothing to Discord.
-
-### Setting it up
-
-1. In Discord, open the channel's settings, **Integrations → Webhooks**, create a webhook and copy its URL
-   (`https://discord.com/api/webhooks/<id>/<token>`).
-2. In `.env`, set `AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL` to that URL, and restart. Any other value stops the
-   server with one line naming the variable.
-3. Make sure `site.publicUrl` is set in `config.yaml`: announcements link to the log's page there.
-4. Turn on `discord.enabled` in **Settings** (or set `discord.enabled: true` in `config.yaml`). Settings shows whether
-   announcements work and, if not, what is missing, with the announcements waiting, sent and failed; so does a warning
-   in the server log at startup. **Send test message** posts a test message to the channel at once.
-
-### Announcing a log
-
-While announcements work, every **Publish** of a log that was never published before has a **Notify Discord** box
-beside it, ticked: in the review queue, on My logs and the Manage page, and in the Admin's Operations logs tab. Untick
-it to publish quietly. Publishing a log again (after unpublishing it) never announces it again. The
-[sheet import](#importing-the-google-sheet) offers the box unticked, for the imported published logs.
-
-An announcement is one message: the log's title, linked to its page, its date with the AGT stardate, its place,
-significance, event type and reporting traveller, and the start of its text. It mentions nobody, even when the text has
-`@everyone`, and it never contains anything the public log page does not show.
-
-### Delivery
-
-Publishing queues the announcement; the server sends waiting announcements every 15 seconds, a few at a time. When
-Discord does not answer or refuses, it tries again after 1, 2, 4 and 8 minutes (or as long as Discord asks on `429`),
-and after 5 attempts gives up with a warning in the server log. A log unpublished before its announcement goes out is
-not announced. While announcements are off, waiting ones stay queued and go out when they are back on. A restore never
-sends the announcements waiting in the backup: they are marked failed.
-
-### What is sent and stored
-
-Only the announcement goes to Discord, to the webhook URL, with a timeout (`discord.timeoutSeconds`), no redirects and
-at most 64 KiB of Discord's answer read. The webhook URL stays in `.env`: it is never written to `config.yaml`, the
-database, a backup or the logs, and the API never returns it. The database keeps, per announcement, its log, its
-status, its attempts and the last error's code.
 
 ## Operations logs
 
@@ -785,7 +739,7 @@ Start with the **Server log** tab in the admin dashboard: warnings and errors sh
 
 ### The server refuses to start
 
-Read the log: `docker compose logs htf-operations-log` with Docker, or `journalctl -u agt-htf-operations-log` for a local installation. An invalid `config.yaml` is reported with the offending key, for example `Invalid config.yaml: server.prot: Unexpected property`. While no admin exists, an `AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD` longer than 1024 characters also stops the server: set a shorter value in `.env` and restart. An `AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL` that is not a Discord webhook URL stops it too (`Refusing to start: AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL is not a Discord webhook URL …`): copy the URL again from Discord, or empty the line. While `restore-failed.json` exists in the data directory, the server refuses to start: see [A restore failed and the app stays in maintenance](#a-restore-failed-and-the-app-stays-in-maintenance).
+Read the log: `docker compose logs htf-operations-log` with Docker, or `journalctl -u agt-htf-operations-log` for a local installation. An invalid `config.yaml` is reported with the offending key, for example `Invalid config.yaml: server.prot: Unexpected property`. While no admin exists, an `AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD` longer than 1024 characters also stops the server: set a shorter value in `.env` and restart. While `restore-failed.json` exists in the data directory, the server refuses to start: see [A restore failed and the app stays in maintenance](#a-restore-failed-and-the-app-stays-in-maintenance).
 
 ### "Maintenance in progress"
 

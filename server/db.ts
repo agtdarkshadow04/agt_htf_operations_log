@@ -10,7 +10,6 @@ import writingReview from './migrations/0005_writing_review.sql';
 import revisions from './migrations/0006_revisions.sql';
 import uploads from './migrations/0007_uploads.sql';
 import managerRole from './migrations/0008_manager_role.sql';
-import discordAnnouncements from './migrations/0009_discord_announcements.sql';
 
 export type Db = SqliteDatabase;
 
@@ -32,14 +31,13 @@ export const MIGRATIONS: Migration[] = [
   { version: 6, name: '0006_revisions', sql: revisions },
   { version: 7, name: '0007_uploads', sql: uploads },
   { version: 8, name: '0008_manager_role', sql: managerRole, foreignKeysOff: true },
-  { version: 9, name: '0009_discord_announcements', sql: discordAnnouncements },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 export const EXPECTED_TABLES = [
   'settings', 'admin', 'sessions', 'app_secrets', 'logs', 'log_links', 'log_images', 'log_names', 'logs_fts',
-  'members', 'member_sessions', 'log_events', 'log_revisions', 'uploads', 'log_announcements',
+  'members', 'member_sessions', 'log_events', 'log_revisions', 'uploads',
 ];
 
 export function schemaVersion(db: Db): number {

@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_DISCORD_PATH, E2E_DISCORD_PORT, E2E_IAM_API_KEY, E2E_IAM_PORT, E2E_PORT, E2E_SETUP_PASSWORD } from './tests/e2e/fixtures';
+import { E2E_IAM_API_KEY, E2E_IAM_PORT, E2E_PORT, E2E_SETUP_PASSWORD } from './tests/e2e/fixtures';
 
 /**
  * Browser tests (AGT web app spec TEST-6). Playwright starts the built server with a fresh data directory, a test
@@ -66,15 +66,6 @@ export default defineConfig({
       stdout: 'ignore',
       stderr: 'pipe',
     },
-    // The fake Discord webhook of the announcement tests (discord.spec.ts, #36); discord.enabled stays a dashboard setting.
-    {
-      command: 'node tests/e2e/fake-discord.ts',
-      url: `http://127.0.0.1:${E2E_DISCORD_PORT}/health`,
-      reuseExistingServer: false,
-      env: { FAKE_DISCORD_PORT: String(E2E_DISCORD_PORT), FAKE_DISCORD_PATH: E2E_DISCORD_PATH, PATH: process.env.PATH ?? '' },
-      stdout: 'ignore',
-      stderr: 'pipe',
-    },
     {
       command: 'node dist-server/index.mjs',
       url: `http://127.0.0.1:${E2E_PORT}/api/health`,
@@ -84,7 +75,6 @@ export default defineConfig({
         AGT_HTF_OPERATIONS_LOG_CONFIG_FILE: path.join(dir, 'config.yaml'),
         AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD: E2E_SETUP_PASSWORD,
         AGT_HTF_OPERATIONS_LOG_IAM_API_KEY: E2E_IAM_API_KEY,
-        AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL: `http://127.0.0.1:${E2E_DISCORD_PORT}${E2E_DISCORD_PATH}`,
         NODE_ENV: 'production',
       },
     },

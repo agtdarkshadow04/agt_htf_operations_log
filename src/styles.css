@@ -837,14 +837,6 @@ a.brand-lockup {
   gap: 0.6rem;
 }
 
-.notify-discord {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
-  font-size: 0.875rem;
-}
-
 .account-details {
   margin: 0 0 1.25rem;
   display: grid;

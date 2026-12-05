@@ -8,7 +8,7 @@ services:
     # server.trustProxy. Publish on another interface only if that proxy runs on another machine.
     ports:
       - "127.0.0.1:8083:8083"
-    # Secrets and bootstrap values (AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD, AGT_HTF_OPERATIONS_LOG_IAM_API_KEY, AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL). See .env.example.
+    # Secrets and bootstrap values (AGT_HTF_OPERATIONS_LOG_SETUP_PASSWORD, AGT_HTF_OPERATIONS_LOG_IAM_API_KEY). See .env.example.
     env_file:
       - path: .env
         required: false

@@ -65,12 +65,6 @@ export const transitionLog = (log: { id: string; version: number }, action: LogT
     method: 'POST', json: note === undefined ? { version: log.version } : { version: log.version, note },
   });
 
-/** Publishes a log; its first publication is announced on Discord when `notify` is on and announcements are available (#36). */
-export const publishLog = (log: { id: string; version: number }, notify: boolean) =>
-  apiRequest<LogWriteResult & { announcementQueued: boolean }>(`/api/member/logs/${encodeURIComponent(log.id)}/publish`, {
-    method: 'POST', json: { version: log.version, notify },
-  });
-
 export const deleteLog = (log: { id: string; version: number }) =>
   apiRequest<null>(`/api/member/logs/${encodeURIComponent(log.id)}?version=${log.version}`, { method: 'DELETE' });
 

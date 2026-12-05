@@ -29,7 +29,7 @@ export interface TestServer {
 }
 
 export async function createTestServer(
-  options: { config?: string; setupPassword?: string | null; staticDir?: string; version?: string; iamApiKey?: string | null; discordWebhookUrl?: string | null } = {},
+  options: { config?: string; setupPassword?: string | null; staticDir?: string; version?: string; iamApiKey?: string | null } = {},
 ): Promise<TestServer> {
   const dir = mkdtempSync(path.join(tmpdir(), 'htf-test-'));
   const configText = options.config ?? '';
@@ -41,7 +41,6 @@ export async function createTestServer(
     logs: LogStore.open(config.logDatabaseFile),
     setupPassword: options.setupPassword === undefined ? SETUP_PASSWORD : options.setupPassword,
     iamApiKey: options.iamApiKey ?? null,
-    discordWebhookUrl: options.discordWebhookUrl ?? null,
     version: options.version ?? 'test',
     operation: new OperationLock(),
   };

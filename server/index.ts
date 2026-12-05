@@ -6,7 +6,6 @@ import { ConfigError, loadConfig } from './config';
 import type { AppContext } from './context';
 import { OperationLock } from './dataWrite';
 import { openDatabase } from './db';
-import { DISCORD_WEBHOOK_VARIABLE, checkDiscordWebhookUrl } from './discord';
 import type { Migration } from './db';
 import { LogStore, createLogger } from './logs';
 import { getAdmin } from './repository';
@@ -50,19 +49,12 @@ async function main() {
     console.error(`Refusing to start: ${setupPassword.error}`);
     process.exit(1);
   }
-  // #36: the webhook is a secret; a bad one stops startup with one line naming the variable, never its value (SRV-8).
-  const discordWebhookUrl = process.env[DISCORD_WEBHOOK_VARIABLE]?.trim() || null;
-  if (discordWebhookUrl !== null && !checkDiscordWebhookUrl(discordWebhookUrl)) {
-    console.error(`Refusing to start: ${DISCORD_WEBHOOK_VARIABLE} is not a Discord webhook URL (https://discord.com/api/webhooks/<id>/<token>).`);
-    process.exit(1);
-  }
   const context: AppContext = {
     config,
     db,
     logs,
     setupPassword: setupPassword.value,
     iamApiKey: process.env.AGT_HTF_OPERATIONS_LOG_IAM_API_KEY?.trim() || null,
-    discordWebhookUrl,
     operation: new OperationLock(),
     version: appVersion(root),
   };

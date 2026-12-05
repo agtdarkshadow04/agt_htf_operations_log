@@ -13,7 +13,6 @@ import { parseUploadUrl } from '../src/lib/uploads';
 import { isUuidV4, validateLogInput } from '../src/lib/validation';
 import type { LogInput } from '../src/lib/validation';
 import type { AppContext } from './context';
-import { queueAnnouncement } from './discord';
 import { HttpError } from './http';
 import * as repo from './repository';
 import type { LogAction, LogContent, LogEvent, MemberLogPosition, MemberLogRecord } from './repository';
@@ -260,14 +259,13 @@ export class LogService {
   /** A status change at `version`, with its event. */
   private transition(actor: LogActor, id: string, version: number, action: LogActionName, change: (record: MemberLogRecord) => {
     status: LogStatus; event: LogAction; note?: string; sortKey?: number | null; submittedAt?: string | null; publishedAt?: string | null;
-  }, inside?: (record: MemberLogRecord) => void): MemberLog {
+  }): MemberLog {
     const record = this.loadFor(actor, id, version, action);
     const next = change(record);
     this.db.transaction(() => {
       const { event, note, ...fields } = next;
       if (!repo.updateLogStatus(this.db, record.id, version, fields)) throw conflict();
       repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: event, note });
-      inside?.(record);
     })();
     return this.get(actor, record.id);
   }
@@ -289,21 +287,11 @@ export class LogService {
     return this.transition(actor, id, version, 'withdraw', () => ({ status: 'draft', event: 'withdrawn' }));
   }
 
-  /**
-   * Publishes a log. Its first publication queues its Discord announcement in the same transaction when `notify` is on
-   * and announcements are available (#36); publishing it again never announces it twice.
-   */
-  publish(actor: LogActor, id: string, version: number, notify = true): { log: MemberLog; announcementQueued: boolean } {
-    let announcementQueued = false;
-    let first = false;
-    const log = this.transition(actor, id, version, 'publish', (record) => {
+  publish(actor: LogActor, id: string, version: number): MemberLog {
+    return this.transition(actor, id, version, 'publish', (record) => {
       this.complete(record);
-      first = repo.isFirstPublication(this.db, record.id);
       return { status: 'published', event: 'published', sortKey: record.sortKey ?? repo.nextSortKey(this.db), publishedAt: new Date().toISOString() };
-    }, (record) => {
-      if (first) announcementQueued = queueAnnouncement(this.context, this.db, record.id, notify);
     });
-    return { log, announcementQueued };
   }
 
   requestChanges(actor: LogActor, id: string, version: number, note: string): MemberLog {
