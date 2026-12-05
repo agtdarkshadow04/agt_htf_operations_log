@@ -6,7 +6,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
-## [1.0.1] - Unreleased
+## [1.1.0] - Unreleased
+
+### Added
+
+- **The Manager role** ([#44](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/44)): a third member
+  role above Archivist (`Traveller < Archivist < Manager`, MEM-1). Managers do everything Archivists do and also edit
+  published logs directly, without a revision; each edit keeps the log's place in the CSV and adds an `edited` event
+  to its history. While a revision is open, a Manager decides it first (accept or reject, beside its diff); a direct
+  edit answers the new error code `409 revision_open` until then. The Admin assigns the role in the Members tab, and
+  `iam.roleMap` can map an AGT tier to it (`config.example.yaml` now suggests `ADMIN: Manager`).
+- **The Manage page** (`?page=manage`, Managers only): every log except other members' drafts, most recently changed
+  first, with the feed's search and filters, a status filter and the number of matches
+  (`GET /api/member/logs/manage`).
+- **Propose a change on every published log**: the log page's review panel now offers an edit link on every
+  published log: **Edit** for Managers, **Propose a change** for other members, **Edit the revision** when theirs is
+  open.
+- Migration `0008_manager_role` rebuilds the `members` table to allow the new role; the migration runner can now run a
+  table rebuild with foreign keys off and checks every reference (`PRAGMA foreign_key_check`) before it commits.
 
 ### Fixed
 
