@@ -14,8 +14,8 @@ with a SQLite database serves the public pages and an admin dashboard.
 > **Status: 1.0.0, in release.** The first release of the app that replaces the HTF Google Form and Sheet: the
 > public feed with search, filters, the timeline, statistics, traveller and civilization pages, portal glyphs and an
 > Atom feed; the published CSV the AGT History App reads; members with optional AGT sign-in, who write logs that
-> Archivists review and publish; image uploads; and the admin dashboard (operations logs, members, settings, logs, the
-> sheet import, backup & restore). See [Moving from the Google Sheet](#moving-from-the-google-sheet) for the
+> Archivists review and publish, and Managers edit any log directly; image uploads; and the admin dashboard
+> (operations logs, members, settings, logs, the sheet import, backup & restore). See [Moving from the Google Sheet](#moving-from-the-google-sheet) for the
 > cut-over, the [development plan](docs/PLAN.md) and the tracking issue
 > [#2](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/2).
 
@@ -272,7 +272,7 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `iam.appId` | none | The App ID registered for this app in AGT IAM. |
 | `iam.timeoutSeconds` | `10` | How long to wait for AGT IAM's answer (1–60). |
 | `iam.defaultRole` | `Traveller` | The role of an AGT IAM tier `iam.roleMap` does not list. |
-| `iam.roleMap` | `{}` | AGT IAM tier → role (`Traveller` or `Archivist`), as AGT IAM sends the tier, case included. See [AGT sign-in](#agt-sign-in). |
+| `iam.roleMap` | `{}` | AGT IAM tier → role (`Traveller`, `Archivist` or `Manager`), as AGT IAM sends the tier, case included. See [AGT sign-in](#agt-sign-in). |
 
 ### Keys that can also be set in the dashboard
 
@@ -314,12 +314,14 @@ Open `/admin` and sign in. The dashboard has these tabs:
 
 ## Members
 
-Members sign in on the public site, with **Sign in** in the header (`/?page=login`). There are two roles:
+Members sign in on the public site, with **Sign in** in the header (`/?page=login`). There are three roles, each with
+everything the one before it can do:
 
 | Role | Can |
 | --- | --- |
 | **Traveller** | Write logs, always reported under their own Traveller name, and submit them for review. See [Writing and review](#writing-and-review) |
-| **Archivist** | Everything a Traveller can; set any Reporting Traveller; review, publish, unpublish, edit and delete logs |
+| **Archivist** | Everything a Traveller can; set any Reporting Traveller; review, publish, unpublish, edit and delete logs; propose a change to any published log and accept it |
+| **Manager** | Everything an Archivist can; the **Manage** page, and editing any log directly, published and imported logs included. See [Managing logs](#managing-logs) |
 
 The Admin is not a member, and a member is never the Admin. There is no self-registration: you create **local
 members** in the **Members** tab, with a username (3–64 characters: `a`–`z`, digits, `.`, `_` and `-`; sign-in ignores
@@ -357,15 +359,15 @@ The sign-in page then offers a choice between **Local account** and **AGT accoun
 
 Every AGT sign-in sets the member's role again from their AGT IAM tier. `iam.roleMap` maps a tier, exactly as AGT IAM
 sends it (case included), to a role; any other tier gets `iam.defaultRole` (`Traveller`). The tier `NOACCESS` never
-signs in, and no tier ever makes anyone the installation Admin. For example, to make AGT IAM's sub-admins and admins
-Archivists:
+signs in, and no tier ever makes anyone the installation Admin. The default map is empty: nobody gets more than
+`iam.defaultRole` until you map tiers. For example, to make AGT IAM's sub-admins Archivists and its admins Managers:
 
 ```yaml
 iam:
   roleMap:
     SUBADMIN1: Archivist
     SUBADMIN2: Archivist
-    ADMIN: Archivist
+    ADMIN: Manager
 ```
 
 A changed role signs the member out of their other sessions.
@@ -438,7 +440,8 @@ the timeline), `GET /api/logs/stats` (the statistics) and `GET /api/logs/{id}`; 
 
 ### Writing and review
 
-Signed-in members get a bar under the header with **Write a log**, **My logs** and, for Archivists, **Review**. The
+Signed-in members get a bar under the header with **Write a log**, **My logs**, for Archivists **Review**, and for
+Managers **Manage**. The
 numbers next to them count what waits: on **My logs**, your logs an Archivist asked you to change; on **Review**, the
 logs waiting for review. The server sends no email, so these numbers are how you find out.
 
@@ -475,14 +478,33 @@ A log's place in the published CSV is set when it is first submitted, and it kee
 and published again, as in the sheet. Every change is made at the log's current version: if someone else changed it
 meanwhile, you are asked to reload it instead of overwriting their change.
 
-**Revisions.** A published log is never edited in place. Its author or an Archivist chooses **Propose a change** (on My
-logs, or the review queue): the edited log becomes a **revision**, and the published text stays on the feed and in the
+**Revisions.** A published log is edited in place only by a Manager (below). Its author or an Archivist chooses
+**Propose a change** (on the log's page, on My logs, or in the review queue; imported logs included): the edited log
+becomes a **revision**, and the published text stays on the feed and in the
 CSV until an Archivist accepts it. A log has at most one open revision; editing it again replaces it. In the review
 queue a revision shows the changed fields side by side, the published value next to the proposed one, with removed and
 added lines marked. An Archivist can **Accept the revision** (their own too), which updates the published log in place
 and keeps its place in the CSV, **Request changes** with a note (the author edits the revision and it is submitted
 again; My logs counts it), or **Reject the revision**. The revision's author can **Withdraw the revision**. Unpublishing
 a log closes its open revision. Every step is in the log's history.
+
+### Managing logs
+
+**Manage** (`/?page=manage`, Managers) lists every log in the archive, imported logs included, except other members'
+drafts, the most recently changed first. It has the feed's search and filters and a **Status** choice, and each log
+offers **Edit**, the status actions an Archivist has, **Delete** and its **History**. A published log's page offers
+Managers **Edit** too. The search form's name and place suggestions come from published logs only; typing a name in
+full still finds logs in every status.
+
+A Manager edits any log directly, in any status but another member's draft. A published log changes **in place**: the
+feed, the log's page and the published CSV show the change as soon as it is saved, the log keeps its place in the CSV,
+and its history records the edit with the Manager's name. If the log has an open revision, the Manager's edit page shows
+it first, with **Accept the revision** and **Reject the revision**: the Manager decides on it before editing, so a
+proposed change is never silently lost (the server refuses an edit meanwhile, `409 revision_open`). A revision the Manager proposed
+themselves before they became a Manager stays theirs: they edit or withdraw it like any author.
+
+The Admin's **Operations logs** tab does not edit content: the Admin stays separate from members, as the AGT spec has
+it. To edit logs, the Admin makes a member a Manager in the **Members** tab.
 
 ### Images
 

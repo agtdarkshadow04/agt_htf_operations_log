@@ -23,7 +23,7 @@ export interface PublicSettings {
 // ------------------------------------------------------------------ members (spec §9.4, #6)
 
 /** Member roles, least powerful first (MEM-1): Travellers write logs, Archivists also review and publish them. */
-export const MEMBER_ROLES = ['Traveller', 'Archivist'] as const;
+export const MEMBER_ROLES = ['Traveller', 'Archivist', 'Manager'] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
 export const isMemberRole = (value: unknown): value is MemberRole => (MEMBER_ROLES as readonly unknown[]).includes(value);

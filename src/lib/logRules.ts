@@ -33,7 +33,10 @@ const isRevisionAuthor = (viewer: LogViewer, revision: RevisionRef) =>
 /** Statuses an author still works on: not yet published. */
 const AUTHOR_OPEN: readonly LogStatus[] = ['draft', 'submitted', 'changes_requested', 'rejected'];
 
-/** Archivists and the Admin. */
+/** Managers (#44): Archivists who also edit any log directly, published logs included. Never the Admin. */
+export const isManager = (viewer: LogViewer) => viewer.kind === 'member' && roleAtLeast(viewer.role, 'Manager');
+
+/** Archivists, Managers and the Admin. */
 export const isReviewer = (viewer: LogViewer) => viewer.kind === 'admin' || roleAtLeast(viewer.role, 'Archivist');
 const isAuthor = (viewer: LogViewer, log: { authorId: string | null }) => viewer.kind === 'member' && log.authorId === viewer.id;
 
@@ -48,7 +51,8 @@ export function canSeeLog(viewer: LogViewer, log: { status: LogStatus; authorId:
  *   requested or it was rejected;
  * - Archivists and the Admin edit it while it is reviewed or unpublished, publish it (their own logs too), request
  *   changes, reject, unpublish and delete it.
- * A published log is changed through a revision, never edited in place: `revise` and the revision actions.
+ * A published log is changed through a revision (`revise` and the revision actions), except by a Manager (#44), who
+ * edits it in place once its open revision, if any, is accepted, rejected or withdrawn.
  */
 export function allowedLogActions(viewer: LogViewer, log: { status: LogStatus; authorId: string | null }, revision: RevisionRef | null = null): LogActionName[] {
   if (!canSeeLog(viewer, log)) return [];
@@ -60,6 +64,7 @@ export function allowedLogActions(viewer: LogViewer, log: { status: LogStatus; a
   if (author && (status === 'draft' || status === 'changes_requested' || status === 'rejected')) allowed.add('submit');
   if (author && status === 'submitted') allowed.add('withdraw');
   if (reviewer && (status === 'submitted' || status === 'changes_requested' || status === 'rejected' || status === 'unpublished')) allowed.add('edit');
+  if (isManager(viewer) && status === 'published' && !isOpen(revision)) allowed.add('edit');
   if (reviewer && (status === 'submitted' || status === 'unpublished')) allowed.add('publish');
   if (reviewer && status === 'submitted') allowed.add('requestChanges');
   if (reviewer && (status === 'submitted' || status === 'changes_requested')) allowed.add('reject');

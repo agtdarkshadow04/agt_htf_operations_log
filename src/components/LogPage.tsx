@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiLog, MemberSession } from '../lib/api';
+import { roleAtLeast } from '../lib/api';
 import { ApiError, apiRequest, isAbortError } from '../lib/client';
 import { errorText } from '../lib/errors';
 import { agtStardate, portalCode } from '../lib/logFields';
@@ -27,12 +28,14 @@ interface LogPageProps {
   onChanged?: () => void;
   /** Opens a traveller's or a civilization's page (#14). */
   onName?: (page: NamePage) => void;
+  /** Opens the write page: a Manager's direct edit, or a proposed change (#44). */
+  onEdit?: (id: string) => void;
 }
 
 type PageState = { kind: 'loading' } | { kind: 'missing' } | { kind: 'error'; error: unknown } | { kind: 'ready'; log: ApiLog };
 
 /** One published log (`?log=<id>`, FE-4), with everything the sheet records about it. */
-export function LogPage({ id, locale, translations, historyAppUrl, onBack, member = null, offsetMinutes = 0, onChanged, onName }: LogPageProps) {
+export function LogPage({ id, locale, translations, historyAppUrl, onBack, member = null, offsetMinutes = 0, onChanged, onName, onEdit }: LogPageProps) {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -151,7 +154,7 @@ export function LogPage({ id, locale, translations, historyAppUrl, onBack, membe
       )}
 
       {member && <LogReviewPanel id={log.id} translations={translations} locale={locale} offsetMinutes={offsetMinutes}
-        onGone={onBack} onChanged={onChanged} />}
+        manager={roleAtLeast(member.role, 'Manager')} onGone={onBack} onChanged={onChanged} onEdit={onEdit} />}
 
       {historyAppUrl && (
         <a className="button button-primary log-history-link" href={historyAppUrl} target="_blank" rel="noopener noreferrer">

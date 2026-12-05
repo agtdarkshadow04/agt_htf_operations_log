@@ -1045,6 +1045,7 @@ a.brand-lockup {
 
 .write-preview h2,
 .log-history h2,
+.write-decision h2,
 .log-review h2 {
   margin: 0 0 0.75rem;
   color: #fff;
@@ -1114,7 +1115,8 @@ a.brand-lockup {
   cursor: pointer;
 }
 
-.log-review {
+.log-review,
+.write-decision {
   padding: 1rem 1.15rem;
   display: flex;
   flex-direction: column;
@@ -1123,7 +1125,8 @@ a.brand-lockup {
   border-radius: var(--radius);
 }
 
-.log-review p {
+.log-review p,
+.write-decision p {
   margin: 0;
 }
 
@@ -1462,4 +1465,25 @@ a.brand-lockup {
   min-width: 2px;
   border-radius: 0 4px 4px 0;
   background: var(--agt-orange);
+}
+
+/* The Manage page (#44): the feed's search form, then a status choice and the count. */
+.manage-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.manage-status {
+  max-width: 20rem;
+}
+
+.manage-filters > p {
+  margin: 0;
+}
+
+/* A Manager's write page shows a waiting revision before the form (#44). */
+.write-decision {
+  margin-bottom: 1rem;
 }

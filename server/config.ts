@@ -18,7 +18,7 @@ const LOG_LIMITS = {
   auditRetentionDays: Type.Integer({ minimum: 30, maximum: 3650 }),
   auditMaxEntries: Type.Integer({ minimum: 10_000, maximum: 10_000_000 }),
 };
-const MemberRoleSchema = Type.Union([Type.Literal('Traveller'), Type.Literal('Archivist')]) satisfies { anyOf: { const: (typeof MEMBER_ROLES)[number] }[] };
+const MemberRoleSchema = Type.Union([Type.Literal('Traveller'), Type.Literal('Archivist'), Type.Literal('Manager')]) satisfies { anyOf: { const: (typeof MEMBER_ROLES)[number] }[] };
 const RateLimit = Type.Object({
   max: Type.Optional(PositiveInt(10_000)),
   windowMinutes: Type.Optional(PositiveInt(1440)),

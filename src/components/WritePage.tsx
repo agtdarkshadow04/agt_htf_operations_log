@@ -6,13 +6,15 @@ import { ApiError } from '../lib/client';
 import type { FieldError } from '../lib/errors';
 import { errorText, fieldErrorText } from '../lib/errors';
 import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, portalCode, splitNames } from '../lib/logFields';
-import { createLog, getMemberLog, reviseLog, transitionLog, updateLog, uploadImage } from '../lib/memberApi';
+import { createLog, getMemberLog, reviewRevision, reviseLog, transitionLog, updateLog, uploadImage, withdrawRevision } from '../lib/memberApi';
 import { UPLOAD_ACCEPT, UPLOAD_TYPES, parseUploadUrl } from '../lib/uploads';
+import { MAX_NOTE_LENGTH } from '../lib/logRules';
 import { LOG_LIMITS, validateLogInput } from '../lib/validation';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
 import { LogCard, labelOf } from './LogCard';
 import { LogHistory, latestNote } from './LogHistory';
+import { RevisionDiff } from './RevisionDiff';
 
 /** The form's state: every field as text, five link slots and three image slots. */
 interface FormState {
@@ -104,6 +106,8 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
   const [dirty, setDirty] = useState(false);
   const saving = useRef(false);
   const reviewer = roleAtLeast(member.role, 'Archivist');
+  const manager = roleAtLeast(member.role, 'Manager');
+  const [decisionNote, setDecisionNote] = useState('');
   const portal = portalCode(form.coordinates, /^\d+$/.test(form.planetIndex.trim()) ? Number(form.planetIndex) : null);
 
   const labels: Record<string, string> = {
@@ -130,8 +134,10 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     const controller = new AbortController();
     getMemberLog(id, controller.signal).then((loaded) => {
       setLog(loaded);
-      // A published log is edited through its open revision, if it has one (#9).
-      setForm(formOf(loaded.revision ? loaded.revision.content : loaded));
+      // A published log is edited through its open revision, if it has one (#9); a Manager edits the log itself (#44),
+      // except while the open revision is their own (only its author may withdraw it).
+      const ownRevision = loaded.actions.includes('withdrawRevision');
+      setForm(formOf(loaded.revision && (!roleAtLeast(member.role, 'Manager') || ownRevision) ? loaded.revision.content : loaded));
       setLoading(false);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
@@ -146,9 +152,17 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     if (!loading) headingRef.current?.focus();
   }, [loading]);
 
-  /** A published log changes through a revision: the published text stays until an Archivist accepts it. */
-  const revising = log !== null && log.status === 'published' && log.actions.includes('revise');
-  const editable = log === null || log.actions.includes('edit') || revising;
+  /**
+   * A published log changes through a revision: the published text stays until an Archivist accepts it. A Manager
+   * edits it directly instead (#44), once its open revision, if any, is accepted or rejected (`deciding`). A Manager's
+   * own open revision (from before a promotion) stays theirs to edit or withdraw, like any author's.
+   */
+  const published = log !== null && log.status === 'published';
+  const ownRevision = published && log.revision !== null && log.actions.includes('withdrawRevision');
+  const deciding = published && manager && log.revision !== null && !ownRevision;
+  const directEdit = published && log.actions.includes('edit');
+  const revising = published && (!manager || ownRevision) && log.actions.includes('revise');
+  const editable = !deciding && (log === null || log.actions.includes('edit') || revising);
   const isDraft = log === null || log.status === 'draft';
 
   /** Saves the form: creates the draft at its first save, then replaces it at its version. Returns the saved log. */
@@ -168,6 +182,10 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     } catch (error) {
       if (error instanceof ApiError && error.fields?.length) showErrors(error.fields);
       else setFormError(errorText(error, t));
+      // A revision opened while a Manager was editing (#44): reload the log, which shows it to decide first.
+      if (error instanceof ApiError && error.code === 'revision_open' && log) {
+        void getMemberLog(log.id).then(setLog).catch(() => {});
+      }
       return null;
     } finally {
       saving.current = false;
@@ -207,6 +225,41 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
       fail(error);
     } finally {
       setUploading(null);
+    }
+  }
+
+  /** A Manager accepts or rejects the open revision before editing (#44); the form then shows the log as it now is. */
+  async function decide(action: 'accept' | 'reject') {
+    if (!log) return;
+    setMessage('');
+    setFormError('');
+    setBusy(true);
+    try {
+      const result = await reviewRevision(log, action, action === 'reject' ? decisionNote : undefined);
+      setLog(result.log);
+      setForm(formOf(result.log));
+      setDecisionNote('');
+      setMessage(action === 'accept' ? t.revisionAccepted : t.revisionRejected);
+    } catch (error) {
+      setFormError(errorText(error, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Withdraws the member's own open revision (#9); the published log stays as it is. */
+  async function withdrawOwnRevision() {
+    if (!log) return;
+    setMessage('');
+    setFormError('');
+    setBusy(true);
+    try {
+      await withdrawRevision(log);
+      onDone(t.revisionWithdrawn);
+    } catch (error) {
+      setFormError(errorText(error, t));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -288,8 +341,28 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     <section className="write-page" aria-labelledby="write-title">
       <p className="eyebrow">{log ? (t as Record<string, string>)[`status.${log.status}`] : t.statusNew}</p>
       <h1 id="write-title" ref={headingRef} tabIndex={-1}>{revising ? t.proposeChange : log ? t.editHeading : t.writeHeading}</h1>
-      {!editable && <p className="admin-notice" role="status">{t.readOnlyLog}</p>}
+      {!editable && !deciding && <p className="admin-notice" role="status">{t.readOnlyLog}</p>}
       {revising && <p className="admin-notice">{t.revisionNotice}</p>}
+      {directEdit && <p className="admin-notice">{t.managerEditNotice}</p>}
+      {deciding && log?.revision && (
+        <section className="write-decision" aria-labelledby="write-decision-title">
+          <h2 id="write-decision-title">{t.decideRevisionHeading}</h2>
+          <p>{formatTranslation(t.decideRevisionText, { name: log.revision.authorName })}</p>
+          <RevisionDiff published={log} proposed={log.revision.content} translations={t} />
+          <div className="text-field">
+            <label className="field">
+              <span>{t.reviewNoteOptional}</span>
+              <textarea rows={3} value={decisionNote} maxLength={MAX_NOTE_LENGTH} onChange={(change_) => setDecisionNote(change_.target.value)} />
+            </label>
+          </div>
+          <div className="form-actions">
+            {log.revision.status === 'submitted' && (
+              <button className="button button-primary" type="button" disabled={busy} onClick={() => void decide('accept')}>{t.acceptRevision}</button>
+            )}
+            <button className="button danger" type="button" disabled={busy} onClick={() => void decide('reject')}>{t.rejectRevision}</button>
+          </div>
+        </section>
+      )}
       {revisionNote && <p className="review-note"><strong>{formatTranslation(t.noteFrom, { name: revisionNote.actorName })}</strong> {revisionNote.note}</p>}
       <div role="status" className="write-status">{message && <p className="success-note">{message}</p>}</div>
       {formError && <p className="error-note" role="alert">{formError}</p>}
@@ -396,6 +469,9 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
             </fieldset>
             {notices.length > 0 && <ul className="write-notices">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>}
             <div className="form-actions">
+              {ownRevision && (
+                <button className="button danger" type="button" onClick={() => void withdrawOwnRevision()}>{t.withdrawRevision}</button>
+              )}
               {canSubmit && (
                 <button className="button button-secondary" type="button" onClick={() => void save(false)}>{isDraft ? t.saveDraft : t.saveChanges}</button>
               )}

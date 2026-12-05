@@ -6,8 +6,9 @@
 import type { AdminMember } from '../src/lib/api';
 import { fieldError } from '../src/lib/errors';
 import type { FieldError } from '../src/lib/errors';
-import { MAX_NOTE_LENGTH, allowedLogActions, canSeeLog, canSetReportingTraveller, isReviewer } from '../src/lib/logRules';
+import { MAX_NOTE_LENGTH, allowedLogActions, canSeeLog, canSetReportingTraveller, isManager, isReviewer } from '../src/lib/logRules';
 import type { LogActionName, LogStatus, LogViewer } from '../src/lib/logRules';
+import type { LogFilters } from '../src/lib/logSearch';
 import { parseUploadUrl } from '../src/lib/uploads';
 import { isUuidV4, validateLogInput } from '../src/lib/validation';
 import type { LogInput } from '../src/lib/validation';
@@ -139,6 +140,19 @@ export class LogService {
     };
   }
 
+  /** The Manage page (#44): every log but other members' drafts, filtered like the feed, optionally of one status. */
+  listManaged(actor: LogActor & { kind: 'member' }, status: LogStatus | null, filters: LogFilters, query: { limit?: number; cursor?: string }) {
+    if (!isManager(viewerOf(actor))) throw forbidden();
+    const after = query.cursor === undefined ? null : decodeMemberLogCursor(query.cursor);
+    if (query.cursor !== undefined && after === null) throw new HttpError(400, 'invalid_request', 'The cursor is invalid.');
+    const page = repo.listManagedLogs(this.db, { viewerId: actor.member.id, status, filters }, { limit: query.limit ?? 50, after });
+    return {
+      items: page.items.map((record) => this.view(actor, record)),
+      nextCursor: page.next ? encodeMemberLogCursor(page.next) : null,
+      total: page.total,
+    };
+  }
+
   /** The header badges: the member's logs waiting for them, and, for Archivists, the review queue (#9). */
   counts(member: AdminMember): { changesRequested: number; review: number | null } {
     const counts = repo.memberLogCounts(this.db, member.id);
@@ -213,8 +227,17 @@ export class LogService {
     return { log: this.get(actor, id), notices };
   }
 
-  /** Replaces a log's content at `version`. An edit by someone other than the author is recorded in the history. */
+  /**
+   * Replaces a log's content at `version`. An edit by someone other than the author is recorded in the history, and so
+   * is every edit of a published log: only a Manager makes one (#44), in place, keeping its place in the CSV. While the
+   * published log has an open revision, a Manager decides on it first (`409 revision_open`), so no proposed change is
+   * silently lost.
+   */
   update(actor: LogActor, id: string, version: number, raw: Record<string, unknown>): { log: MemberLog; notices: FieldError[]; changed: string[] } {
+    const seen = this.load(actor, id);
+    if (seen.status === 'published' && isManager(viewerOf(actor)) && seen.version === version && repo.getOpenRevision(this.db, seen.id)) {
+      throw new HttpError(409, 'revision_open', 'This log has an open revision. Accept or reject it before editing the log.');
+    }
     const record = this.loadFor(actor, id, version, 'edit');
     const { content, notices } = this.content(actor, raw, record.status === 'draft', record);
     const changed = (Object.keys(content) as (keyof LogContent)[])
@@ -222,7 +245,7 @@ export class LogService {
     this.db.transaction(() => {
       if (!repo.updateLogContent(this.db, record.id, version, content)) throw conflict();
       const byAuthor = actor.kind === 'member' && actor.member.id === record.authorId;
-      if (!byAuthor && changed.length > 0) repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'edited' });
+      if ((!byAuthor || record.status === 'published') && changed.length > 0) repo.insertLogEvent(this.db, record.id, { ...eventActor(actor), action: 'edited' });
     })();
     return { log: this.get(actor, record.id), notices, changed };
   }

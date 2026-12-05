@@ -4,8 +4,11 @@ import { MEMBER_ROLES, isMemberRole, roleAtLeast } from './api';
 import { displayNameError, iamCredentialError, memberUsernameError, newPasswordError, normalizeMemberUsername } from './validation';
 
 describe('member roles and rules (#6, MEM-1, MEM-3, IAM-6)', () => {
-  it('orders the roles Traveller < Archivist', () => {
-    assert.deepEqual([...MEMBER_ROLES], ['Traveller', 'Archivist']);
+  it('orders the roles Traveller < Archivist < Manager (#44)', () => {
+    assert.deepEqual([...MEMBER_ROLES], ['Traveller', 'Archivist', 'Manager']);
+    assert.equal(roleAtLeast('Manager', 'Archivist'), true);
+    assert.equal(roleAtLeast('Archivist', 'Manager'), false);
+    assert.equal(isMemberRole('Manager'), true);
     assert.equal(roleAtLeast('Archivist', 'Traveller'), true);
     assert.equal(roleAtLeast('Archivist', 'Archivist'), true);
     assert.equal(roleAtLeast('Traveller', 'Archivist'), false);

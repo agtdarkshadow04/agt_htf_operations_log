@@ -11,7 +11,7 @@ import { errorMessage, fieldMessage, useAdmin } from './context';
 import type { AdminTranslations } from './i18n';
 
 const PAGE_SIZE = 50;
-const ROLE_LABELS: Record<MemberRole, keyof AdminTranslations> = { Traveller: 'roleTraveller', Archivist: 'roleArchivist' };
+const ROLE_LABELS: Record<MemberRole, keyof AdminTranslations> = { Traveller: 'roleTraveller', Archivist: 'roleArchivist', Manager: 'roleManager' };
 
 type Notice = { error: boolean; text: string };
 

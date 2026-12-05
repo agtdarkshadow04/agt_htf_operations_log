@@ -12,6 +12,7 @@ import { Type } from '@sinclair/typebox';
 import type { TSchema } from '@sinclair/typebox';
 import { MEMBER_ROLES } from '../src/lib/api';
 import { ADMIN_ERROR_CODES, ERROR_CODES, FIELD_CODES } from '../src/lib/errors';
+import { LOG_STATUSES } from '../src/lib/logRules';
 
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
 const Uuid = Type.String({ format: 'uuid', description: 'Lowercase RFC 9562 version 4 UUID.' });
@@ -352,7 +353,7 @@ export const ServerLogSummarySchema = Type.Object({
 
 // ------------------------------------------------------------------ members (#6, spec §9.4, §9.5)
 
-const MemberRoleSchema = Type.Union([Type.Literal('Traveller'), Type.Literal('Archivist')], { description: 'Traveller < Archivist (MEM-1).' }) satisfies { anyOf: { const: (typeof MEMBER_ROLES)[number] }[] };
+const MemberRoleSchema = Type.Union([Type.Literal('Traveller'), Type.Literal('Archivist'), Type.Literal('Manager')], { description: 'Traveller < Archivist < Manager (MEM-1).' }) satisfies { anyOf: { const: (typeof MEMBER_ROLES)[number] }[] };
 const AuthSourceSchema = Type.Union([Type.Literal('local'), Type.Literal('agt_iam')]);
 
 export const MemberSessionSchema = Type.Object({
@@ -556,6 +557,20 @@ export const AdminLogListQuery = Type.Object({
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
   cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
 }, { additionalProperties: false });
+
+/** The Manage page (#44): the feed's filters (#13), a status, and paging. */
+export const ManagedLogListQuery = Type.Object({
+  ...LogListQuery.properties,
+  status: Type.Optional(Type.Union(LOG_STATUSES.map((status) => Type.Literal(status)), {
+    description: 'Only logs in this status. `draft` lists only the caller\'s own drafts: other members\' drafts stay private.',
+  })),
+}, { additionalProperties: false });
+
+export const ManagedLogPageSchema = Type.Object({
+  items: Type.Array(MemberLogSchema),
+  nextCursor: Nullable(Type.String({ description: 'The nextCursor of the previous page, with the same filters.' })),
+  total: Type.Integer({ description: 'How many logs match the filters and status in all.' }),
+});
 
 export const AdminLogPageSchema = Type.Object({
   items: Type.Array(MemberLogSchema),

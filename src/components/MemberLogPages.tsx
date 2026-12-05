@@ -2,15 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemberLog } from '../lib/api';
 import { ApiError } from '../lib/client';
 import { errorText, fieldErrorText } from '../lib/errors';
-import { MAX_NOTE_LENGTH } from '../lib/logRules';
+import { LOG_STATUSES, MAX_NOTE_LENGTH } from '../lib/logRules';
+import type { LogStatus } from '../lib/logRules';
+import { emptyFilters } from '../lib/logSearch';
+import type { LogFilters } from '../lib/logSearch';
 import { formatLogDate, formatTimestamp, pageHref } from '../lib/logView';
-import { deleteLog, listMemberLogs, reviewRevision, transitionLog, withdrawRevision } from '../lib/memberApi';
+import { deleteLog, listManagedLogs, listMemberLogs, reviewRevision, transitionLog, withdrawRevision } from '../lib/memberApi';
 import type { LogTransition, RevisionAction } from '../lib/memberApi';
 import type { Translations } from '../translations';
 import { formatTranslation } from '../translations';
 import { ConfirmDialog } from './ConfirmDialog';
 import { inAppClick, labelOf } from './LogCard';
 import { LogHistory, latestNote } from './LogHistory';
+import { LogSearch } from './LogSearch';
 import { RevisionDiff } from './RevisionDiff';
 
 interface PageProps {
@@ -42,8 +46,11 @@ const TRANSITIONS: Record<string, LogTransition> = {
   submit: 'submit', withdraw: 'withdraw', publish: 'publish', requestChanges: 'request-changes', reject: 'reject', unpublish: 'unpublish',
 };
 
-/** `?page=my-logs` and `?page=review` (#9): the same list, with the member's own logs or the review queue. */
-function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChanged, initialMessage = '' }: PageProps & { scope: 'mine' | 'queue' }) {
+/**
+ * `?page=my-logs` and `?page=review` (#9), and the Managers' `?page=manage` (#44): the same list, with the member's own
+ * logs, the review queue, or every log but other members' drafts, searched like the feed and filtered by status.
+ */
+function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChanged, initialMessage = '' }: PageProps & { scope: 'mine' | 'queue' | 'manage' }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [logs, setLogs] = useState<MemberLog[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -53,24 +60,45 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
   const [pending, setPending] = useState<Pending | null>(null);
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState('');
+  const [filters, setFilters] = useState<LogFilters>(emptyFilters);
+  const [statusFilter, setStatusFilter] = useState<LogStatus | ''>('');
+  const [total, setTotal] = useState<number | null>(null);
+  /** Counts the list's requests, so an answer to an older search or status filter is dropped. */
+  const requestRef = useRef(0);
   const status = (log: MemberLog) => (t as Record<string, string>)[`status.${log.status}`] ?? log.status;
 
   const load = useCallback(async (cursor: string | null) => {
+    const request = ++requestRef.current;
     try {
-      const page = await listMemberLogs(scope, cursor);
+      const page = scope === 'manage' ? await listManagedLogs(statusFilter, filters, cursor) : { ...await listMemberLogs(scope, cursor), total: null };
+      if (request !== requestRef.current) return;
       setLogs((current) => (cursor ? [...current, ...page.items] : page.items));
       setNextCursor(page.nextCursor);
+      setTotal(page.total);
     } catch (error) {
-      setProblem(errorText(error, t));
+      if (request === requestRef.current) setProblem(errorText(error, t));
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
-  }, [scope, t]);
+  }, [scope, t, statusFilter, filters]);
+
+  /**
+   * Puts a log's new state in the list, or drops it when the list no longer shows it: the queue keeps only logs
+   * waiting for review, and a Manage list filtered by status only logs with that status (#44).
+   */
+  const replace = (updated: MemberLog, keep: boolean) => {
+    const drop = !keep || (scope === 'manage' && statusFilter !== '' && updated.status !== statusFilter);
+    setLogs((current) => (drop ? current.filter((item) => item.id !== updated.id) : current.map((item) => (item.id === updated.id ? updated : item))));
+    if (drop) setTotal((count) => (count === null ? null : Math.max(0, count - 1)));
+  };
 
   useEffect(() => {
     void load(null);
-    headingRef.current?.focus();
   }, [load]);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   const run = async (log: MemberLog, action: ListAction, text?: string) => {
     setProblem('');
@@ -79,25 +107,22 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
       if (action === 'delete') {
         await deleteLog(log);
         setLogs((current) => current.filter((item) => item.id !== log.id));
+        setTotal((count) => (count === null ? null : Math.max(0, count - 1)));
         setMessage(t.logDeleted);
       } else if (isRevisionAction(action)) {
         const result = action === 'revision-withdraw'
           ? await withdrawRevision(log)
           : await reviewRevision(log, action.slice('revision-'.length) as RevisionAction, action === 'revision-accept' ? undefined : text);
         const waiting = result.log.status === 'submitted' || result.log.revision?.status === 'submitted';
-        setLogs((current) => (scope === 'queue' && !waiting
-          ? current.filter((item) => item.id !== log.id)
-          : current.map((item) => (item.id === log.id ? result.log : item))));
+        replace(result.log, scope !== 'queue' || waiting);
         setMessage(({
           'revision-accept': t.revisionAccepted, 'revision-request-changes': t.revisionReturned, 'revision-reject': t.revisionRejected,
           'revision-withdraw': t.revisionWithdrawn,
         } as Record<string, string>)[action]);
       } else {
         const result = await transitionLog(log, action, text);
-        // The queue keeps only submitted logs; My logs keeps them all.
-        setLogs((current) => (scope === 'queue' && result.log.status !== 'submitted'
-          ? current.filter((item) => item.id !== log.id)
-          : current.map((item) => (item.id === log.id ? result.log : item))));
+        // The queue keeps only submitted logs; My logs keeps them all, Manage those its status filter shows.
+        replace(result.log, scope !== 'queue' || result.log.status === 'submitted');
         setMessage(({
           submit: t.logSubmitted, withdraw: t.logWithdrawn, publish: t.logPublished, 'request-changes': t.changesRequestedDone,
           reject: t.logRejected, unpublish: t.logUnpublished,
@@ -144,17 +169,31 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
   };
 
   const mine = scope === 'mine';
+  const manage = scope === 'manage';
   return (
     <section className="member-logs" aria-labelledby="member-logs-title">
-      <h1 id="member-logs-title" ref={headingRef} tabIndex={-1}>{mine ? t.myLogs : t.reviewQueue}</h1>
-      <p>{mine ? t.myLogsIntro : t.reviewIntro}</p>
+      <h1 id="member-logs-title" ref={headingRef} tabIndex={-1}>{mine ? t.myLogs : manage ? t.manageHeading : t.reviewQueue}</h1>
+      <p>{mine ? t.myLogsIntro : manage ? t.manageIntro : t.reviewIntro}</p>
       {mine && (
         <p><a className="button button-primary" href={pageHref('write')} onClick={(event) => inAppClick(event, () => onEdit(''))}>{t.newLog}</a></p>
+      )}
+      {manage && (
+        <div className="manage-filters">
+          <LogSearch filters={filters} translations={t} onSearch={(next) => { setLoading(true); setFilters(next); }} />
+          <label className="field manage-status">
+            <span>{t.manageStatus}</span>
+            <select value={statusFilter} onChange={(change) => { setLoading(true); setStatusFilter(change.target.value as LogStatus | ''); }}>
+              <option value="">{t.manageAllStatuses}</option>
+              {LOG_STATUSES.map((value) => <option key={value} value={value}>{(t as Record<string, string>)[`status.${value}`] ?? value}</option>)}
+            </select>
+          </label>
+          {total !== null && !loading && <p className="field-help" role="status">{formatTranslation(t.searchResults, { count: total })}</p>}
+        </div>
       )}
       <div role="status">{message && <p className="success-note">{message}</p>}</div>
       {problem && <p className="error-note" role="alert">{problem}</p>}
       {loading ? <p className="loading-note">{t.loadingLogs}</p> : logs.length === 0 ? (
-        <p className="empty-note">{mine ? t.noMyLogs : t.queueEmpty}</p>
+        <p className="empty-note">{mine ? t.noMyLogs : manage ? t.manageEmpty : t.queueEmpty}</p>
       ) : (
         <ul className="member-log-list">
           {logs.map((log) => {
@@ -184,14 +223,14 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
                     </p>
                   )}
                   <p className="field-help">
-                    {mine || !log.submittedAt
+                    {scope !== 'queue' || !log.submittedAt
                       ? formatTranslation(t.lastChanged, { date: formatTimestamp(log.updatedAt, locale, offsetMinutes) })
                       : formatTranslation(t.submittedBy, { name: log.authorName ?? log.reportingTraveller, date: formatTimestamp(log.submittedAt, locale, offsetMinutes) })}
                   </p>
                   {lastNote && (
                     <p className="review-note"><strong>{formatTranslation(t.noteFrom, { name: lastNote.actorName })}</strong> {lastNote.note}</p>
                   )}
-                  {!mine && !log.revision && <p className="member-log-body">{log.body}</p>}
+                  {scope === 'queue' && !log.revision && <p className="member-log-body">{log.body}</p>}
                   {log.revision && <RevisionDiff published={log} proposed={log.revision.content} translations={t} />}
                   <details>
                     <summary>{t.history}</summary>
@@ -260,3 +299,4 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
 
 export const MyLogsPage = (props: PageProps) => <LogList scope="mine" {...props} />;
 export const ReviewPage = (props: PageProps) => <LogList scope="queue" {...props} />;
+export const ManagePage = (props: PageProps) => <LogList scope="manage" {...props} />;

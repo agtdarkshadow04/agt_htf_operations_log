@@ -20,7 +20,7 @@ import { LogFeed } from './components/LogFeed';
 import { LogPage } from './components/LogPage';
 import { MaintenanceNotice } from './components/MaintenanceNotice';
 import { SettingsModal } from './components/SettingsModal';
-import { MyLogsPage, ReviewPage } from './components/MemberLogPages';
+import { ManagePage, MyLogsPage, ReviewPage } from './components/MemberLogPages';
 import { SignInPage } from './components/SignInPage';
 import { WritePage } from './components/WritePage';
 
@@ -68,6 +68,8 @@ function App() {
   /** Counts returns to the feed, so its heading takes the focus even when the feed was already showing (#43). */
   const [feedVisit, setFeedVisit] = useState(0);
   const translations = getTranslations(settings.locale);
+  /** The member pages, shown after sign-in (#9, #44). */
+  const memberPage = page === 'write' || page === 'my-logs' || page === 'review' || page === 'manage';
 
   // No router (STACK-2): `?log=<id>` opens a log (FE-4); history navigation follows the URL.
   useEffect(() => {
@@ -327,6 +329,11 @@ function App() {
                 ) : null}
               </a>
             )}
+            {roleAtLeast(member.role, 'Manager') && (
+              <a href={pageHref('manage')} aria-current={page === 'manage' ? 'page' : undefined} onClick={(event) => followLink(event, () => openPage('manage'))}>
+                {translations.manage}
+              </a>
+            )}
           </nav>
         )}
         <div role="status" className="member-status">{status && <p className="success-note">{status}</p>}</div>
@@ -334,9 +341,9 @@ function App() {
           <StatsPage translations={translations} onSearch={openSearch} />
         ) : page === 'timeline' ? (
           <TimelinePage locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onOpen={openLog} />
-        ) : (page === 'write' || page === 'my-logs' || page === 'review') && member === undefined ? (
+        ) : memberPage && member === undefined ? (
           <p className="loading-note" role="status">{translations.loadingLogs}</p>
-        ) : (page === 'write' || page === 'my-logs' || page === 'review') && member ? (
+        ) : memberPage && member ? (
           page === 'write' ? (
             <WritePage key={`${pageId ?? 'new'}-${visit}`} id={pageId} member={member} translations={translations} locale={settings.locale}
               offsetMinutes={offsetMinutes} uploads={publicSettings.uploads}
@@ -345,11 +352,16 @@ function App() {
           ) : page === 'my-logs' ? (
             <MyLogsPage key={`mine-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
               onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
+          ) : page === 'manage' ? (
+            roleAtLeast(member.role, 'Manager') ? (
+              <ManagePage key={`manage-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
+                onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
+            ) : <p className="error-note" role="alert">{translations['error.forbidden']}</p>
           ) : (
             <ReviewPage key={`queue-${visit}`} translations={translations} locale={settings.locale} offsetMinutes={offsetMinutes}
               onEdit={(id) => openPage('write', id)} onChanged={refreshCounts} initialMessage={pageMessage} />
           )
-        ) : page === 'login' || page === 'write' || page === 'my-logs' || page === 'review' ? (
+        ) : page === 'login' || memberPage ? (
           <SignInPage
             translations={translations}
             agtSignIn={publicSettings.iam.signIn}
@@ -362,7 +374,8 @@ function App() {
           />
         ) : logId !== null ? (
           <LogPage id={logId} locale={settings.locale} translations={translations} historyAppUrl={historyAppUrl} onBack={showFeed}
-            member={member ?? null} offsetMinutes={offsetMinutes} onChanged={refreshCounts} onName={openName} />
+            member={member ?? null} offsetMinutes={offsetMinutes} onChanged={refreshCounts} onName={openName}
+            onEdit={(id) => openPage('write', id)} />
         ) : (
           <>
             {namePage ? (

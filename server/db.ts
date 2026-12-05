@@ -9,10 +9,17 @@ import members from './migrations/0004_members.sql';
 import writingReview from './migrations/0005_writing_review.sql';
 import revisions from './migrations/0006_revisions.sql';
 import uploads from './migrations/0007_uploads.sql';
+import managerRole from './migrations/0008_manager_role.sql';
 
 export type Db = SqliteDatabase;
 
-export interface Migration { version: number; name: string; sql: string }
+/**
+ * `foreignKeysOff`: the migration rebuilds a table other tables reference, which SQLite only allows with foreign keys
+ * off (its documented "make other kinds of table schema changes" procedure). The runner turns them off around the
+ * migration's transaction, refuses to commit if `PRAGMA foreign_key_check` finds a broken reference, and turns them
+ * back on.
+ */
+export interface Migration { version: number; name: string; sql: string; foreignKeysOff?: boolean }
 
 /** Numbered plain-SQL migrations. Never edit a released migration; add a new one. */
 export const MIGRATIONS: Migration[] = [
@@ -23,6 +30,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 5, name: '0005_writing_review', sql: writingReview },
   { version: 6, name: '0006_revisions', sql: revisions },
   { version: 7, name: '0007_uploads', sql: uploads },
+  { version: 8, name: '0008_manager_role', sql: managerRole, foreignKeysOff: true },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -51,10 +59,23 @@ export function runMigrations(db: Db, onApplied?: OnMigration, migrations: Migra
   }
   for (const migration of migrations) {
     if (migration.version <= current) continue;
-    db.transaction(() => {
-      db.exec(migration.sql);
-      db.pragma(`user_version = ${migration.version}`);
-    })();
+    const foreignKeys = db.pragma('foreign_keys', { simple: true }) as number;
+    // The pragma is a no-op inside a transaction, so it is set before the migration's own one begins.
+    if (migration.foreignKeysOff) db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(migration.sql);
+        if (migration.foreignKeysOff) {
+          const broken = db.pragma('foreign_key_check') as unknown[];
+          if (broken.length > 0) {
+            throw new Error(`${label} migration ${migration.name} left ${broken.length} broken foreign key reference(s).`);
+          }
+        }
+        db.pragma(`user_version = ${migration.version}`);
+      })();
+    } finally {
+      if (migration.foreignKeysOff) db.pragma(`foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}`);
+    }
     onApplied?.(migration);
   }
   return schemaVersion(db);
