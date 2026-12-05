@@ -216,13 +216,14 @@ describe('the sender', () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, WEBHOOK_PATH);
     assert.equal(calls[0].headers['content-type'], 'application/json');
-    const body = calls[0].body as { allowed_mentions: unknown; embeds: { title: string; url: string; description: string; fields: { name: string; value: string }[]; footer: { text: string } }[] };
+    const body = calls[0].body as { allowed_mentions: unknown; embeds: { title: string; url?: string; description: string; fields: { name: string; value: string }[]; footer: { text: string } }[] };
     assert.deepEqual(body.allowed_mentions, { parse: [] });
     assert.equal(body.embeds.length, 1);
     const [embed] = body.embeds;
     assert.equal(embed.title, 'HTF Alba Research Academy');
-    assert.equal(embed.url, `https://logs.example.org/?log=${id}`);
-    assert.match(embed.description, /^HTF Exploration Division/);
+    // The title is plain (Discord shows it bold); the excerpt ends with the one link, to the log's page.
+    assert.equal(embed.url, undefined);
+    assert.equal(embed.description, `HTF Exploration Division IGravemind establishes the HTF Alba Research Academy.\n\n[Read full log](https://logs.example.org/?log=${id})`);
     assert.deepEqual(embed.fields.map((field) => field.name), ['Date', 'Place', 'Significance', 'Event type', 'Reporting traveller']);
     assert.equal(embed.fields[0].value, '2026-06-20 – 2026-06-24 (stardate 3742.20.06)');
     assert.equal(embed.fields[1].value, 'Hyades · Oimudumu · AGT Momusthandi HTF · Isma O29');
@@ -242,9 +243,52 @@ describe('the sender', () => {
     } as never, 'https://logs.example.org', 'S'.repeat(3000)) as { embeds: { title: string; description: string; fields: { value: string }[]; footer: { text: string } }[] };
     const [embed] = payload.embeds;
     assert.equal([...embed.title].length, 256);
+    assert.match(embed.description, /\n\n\[Read full log\]\(https:\/\/logs\.example\.org\/\?log=7c9e6679-7425-40de-944b-e07fc1f90ae7\)$/);
     assert.ok([...embed.description].length <= 4096);
     assert.ok(embed.fields.every((field) => [...field.value].length <= 1024));
     assert.equal([...embed.footer.text].length, 2048);
+  });
+
+  it('keeps the log text literal, so the Read full log link is the only link and nothing is formatted', () => {
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: '# Big [Click](https://evil.example) **bold** `code` <https://x.example> :smile:',
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, 'https://logs.example.org', 'S') as { embeds: { description: string }[] };
+    const [text, link] = payload.embeds[0].description.split('\n\n');
+    assert.equal(text, '\\# Big \\[Click\\]\\(https\\://evil.example\\) \\*\\*bold\\*\\* \\`code\\` \\<https\\://x.example\\> \\:smile\\:');
+    assert.equal(link, '[Read full log](https://logs.example.org/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)');
+  });
+
+  it('keeps a leading number literal, so the excerpt never becomes an ordered list', () => {
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: '1. Scouts reached Isma O29 on day 2. Then 3. more',
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, 'https://logs.example.org', 'S') as { embeds: { description: string }[] };
+    assert.equal(payload.embeds[0].description.split('\n\n')[0], '1\\. Scouts reached Isma O29 on day 2. Then 3. more');
+  });
+
+  it('percent-encodes parentheses in the link, so a site.publicUrl with them keeps the whole link', () => {
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: 'Text',
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, 'https://example.org/htf_(logs)', 'S') as { embeds: { description: string }[] };
+    assert.equal(payload.embeds[0].description, 'Text\n\n[Read full log](https://example.org/htf_%28logs%29/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)');
+  });
+
+  it('cuts the escaped excerpt to fit 4096 characters with the whole link, never inside an escape', () => {
+    const publicUrl = `https://logs.example.org/${'p'.repeat(3900)}`;
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: '*'.repeat(400),
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, publicUrl, 'S') as { embeds: { description: string }[] };
+    const { description } = payload.embeds[0];
+    const link = `\n\n[Read full log](${publicUrl}/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)`;
+    assert.ok(description.endsWith(link));
+    assert.ok([...description].length <= 4096);
+    const excerpt = description.slice(0, -link.length);
+    // Whole \* pairs only, then the ellipsis: no backslash is left escaping the ellipsis.
+    assert.match(excerpt, /^(\\\*)+…$/);
+    assert.ok([...excerpt].length >= 4096 - [...link].length - 1);
   });
 
   it('drops the announcement of a log no longer published, without sending it', async () => {

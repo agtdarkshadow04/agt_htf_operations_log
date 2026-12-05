@@ -71,7 +71,47 @@ const cut = (text: string, max: number) => {
   return characters.length <= max ? text : `${characters.slice(0, max - 1).join('')}…`;
 };
 
-/** The webhook body of a published log: one embed of public fields, and no mentions, ever (`allowed_mentions`). */
+/**
+ * Discord Markdown made literal: a backslash before every character it could read as formatting, and before the dot
+ * of a leading `1.` (an ordered list), so the log's text never adds bold, links, headings or lists of its own, and
+ * the **Read full log** link stays the only link.
+ */
+export const escapeDiscordMarkdown = (text: string): string => text
+  .replace(/[\\*_~`|>[\]()#<:-]/g, (character) => `\\${character}`)
+  .replace(/^(\s*\d+)\./gm, '$1\\.');
+
+/**
+ * A link target Discord Markdown reads whole: its parentheses percent-encoded, so a `)` in `site.publicUrl` never ends
+ * the link early (the URL check already encodes spaces).
+ */
+const markdownLinkTarget = (url: string): string => url.replace(/\(/g, '%28').replace(/\)/g, '%29');
+
+/**
+ * Escaped text cut to at most `max` characters, never inside an escape sequence: a `\\` and the character it escapes
+ * stay together, and a cut text ends with `…`.
+ */
+const cutEscaped = (escaped: string, max: number): string => {
+  const units = escaped.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  if (units.reduce((length, unit) => length + [...unit].length, 0) <= max) return escaped;
+  let length = 0;
+  let text = '';
+  for (const unit of units) {
+    const size = [...unit].length;
+    if (length + size > max - 1) break;
+    text += unit;
+    length += size;
+  }
+  return `${text}…`;
+};
+
+/** The link text under a log's excerpt. Announcements are in English, like the log content they quote. */
+export const READ_FULL_LOG = 'Read full log';
+
+/**
+ * The webhook body of a published log: one embed of public fields, and no mentions, ever (`allowed_mentions`). The
+ * title is plain text (Discord shows it bold); the excerpt ends with a **Read full log** link to the log's page, which
+ * says plainly where the rest of a cut-off text is.
+ */
 export function announcementPayload(log: ApiLog, publicUrl: string, siteTitle: string): Record<string, unknown> {
   const stardate = agtStardate(log.startDate);
   const date = log.endDate && log.endDate !== log.startDate ? `${log.startDate} – ${log.endDate}` : log.startDate;
@@ -82,12 +122,13 @@ export function announcementPayload(log: ApiLog, publicUrl: string, siteTitle: s
     { name: 'Event type', value: log.eventType },
     { name: 'Reporting traveller', value: log.reportingTraveller },
   ].filter((field) => field.value.trim() !== '').map((field) => ({ name: field.name, value: cut(field.value, 1024), inline: field.name !== 'Place' }));
+  // Discord refuses a description over 4096 characters: the excerpt gives way, the link stays whole.
+  const link = `\n\n[${READ_FULL_LOG}](${markdownLinkTarget(`${publicUrl}/?log=${encodeURIComponent(log.id)}`)})`;
   return {
     allowed_mentions: { parse: [] },
     embeds: [{
       title: cut(log.title, 256),
-      url: `${publicUrl}/?log=${encodeURIComponent(log.id)}`,
-      description: cut(logExcerpt(log.body, 400), 4096),
+      description: `${cutEscaped(escapeDiscordMarkdown(logExcerpt(log.body, 400)), Math.max(1, 4096 - [...link].length))}${link}`,
       fields,
       footer: { text: cut(siteTitle, 2048) },
     }],

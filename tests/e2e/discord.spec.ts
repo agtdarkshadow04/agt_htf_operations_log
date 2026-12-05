@@ -17,7 +17,7 @@ const FAKE = `http://127.0.0.1:${E2E_DISCORD_PORT}`;
 const PASSWORD = 'discord e2e password 12';
 const headers = { 'x-agt-request': '1' };
 
-interface Message { allowed_mentions?: unknown; embeds?: { title: string; url?: string }[] }
+interface Message { allowed_mentions?: unknown; embeds?: { title: string; url?: string; description?: string }[] }
 
 async function messages(request: APIRequestContext): Promise<Message[]> {
   return (await request.get(`${FAKE}/messages`)).json() as Promise<Message[]>;
@@ -88,7 +88,9 @@ test('Discord announcements: the status and test message, Notify Discord on publ
       .toContain('Discord Off Test Log');
     const announcement = (await messages(api)).find((message) => message.embeds?.[0]?.title === 'Discord Off Test Log')!;
     expect(announcement.allowed_mentions).toEqual({ parse: [] });
-    expect(announcement.embeds![0].url).toBe(`http://127.0.0.1:18083/?log=${logIds[0]}`);
+    // The title is plain; the excerpt ends with the Read full log link to the log's page.
+    expect(announcement.embeds![0].url).toBeUndefined();
+    expect(announcement.embeds![0].description).toBe(`Written for the Discord test.\n\n[Read full log](http://127.0.0.1:18083/?log=${logIds[0]})`);
 
     // The review queue: an Archivist unticks it, and nothing is announced.
     logIds.push(await submittedLog(memberContext.request, 'Discord Quiet Test Log'));
