@@ -121,6 +121,57 @@ test('a Manager decides a proposed change, then edits a published log directly',
   }
 });
 
+test('a member promoted to Manager still edits and withdraws their own open revision', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const adminContext = await browser.newContext({ storageState: ADMIN_STATE });
+  const response = await adminContext.request.post('/api/admin/members', { headers, data: { username: 'e2e.promoted', displayName: 'E2E Promoted', role: 'Archivist', password: PASSWORD } });
+  expect(response.status(), await response.text()).toBe(201);
+  const memberId = (await response.json()).member.id;
+  let logId = '';
+  let archivist = await memberPage(browser, 'e2e.promoted');
+  try {
+    // As an Archivist: a published log of their own and a revision they propose, through the API.
+    const content = {
+      title: `${TITLE} (own revision)`, body: 'The published text.', startDate: '2031-02-04', endDate: '', significance: 'Low', eventType: 'Lore',
+      galaxy: 'Hyades', region: 'Oimudumu', system: '', planet: '', coordinates: '', planetIndex: null, reportingTraveller: 'E2E Promoted',
+      mentionedTravellers: '', mentionedCivilizations: '', links: [], images: [],
+    };
+    let log = (await (await archivist.page.request.post('/api/member/logs', { headers, data: content })).json()).log;
+    logId = log.id;
+    for (const action of ['submit', 'publish']) {
+      log = (await (await archivist.page.request.post(`/api/member/logs/${logId}/${action}`, { headers, data: { version: log.version } })).json()).log;
+    }
+    const revised = await archivist.page.request.put(`/api/member/logs/${logId}/revision`, { headers, data: { version: log.version, ...content, body: 'The proposed text.' } });
+    expect(revised.status(), await revised.text()).toBe(200);
+    await archivist.context.close();
+
+    // Promoted to Manager (which signs them out, AUTH-4), they sign in again and open their revision.
+    const promoted = await adminContext.request.put(`/api/admin/members/${memberId}`, { headers, data: { displayName: 'E2E Promoted', role: 'Manager', isActive: true } });
+    expect(promoted.status(), await promoted.text()).toBe(200);
+    archivist = await memberPage(browser, 'e2e.promoted');
+    const page = archivist.page;
+    await page.goto(`/?page=write&id=${logId}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Propose a change' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 2, name: 'A proposed change is waiting' })).toHaveCount(0);
+    await expect(page.locator('textarea[name="body"]')).toHaveValue('The proposed text.');
+    await expect(page.locator('textarea[name="body"]')).toBeEditable();
+    await expectNoAxeViolations(page, 'the write page of a Manager\'s own revision');
+    await page.getByRole('button', { name: 'Withdraw the revision' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Revision withdrawn.' }).first()).toBeVisible();
+    const current = await (await page.request.get(`/api/member/logs/${logId}`)).json();
+    expect(current.revision).toBeNull();
+    expect(current.body).toBe('The published text.');
+  } finally {
+    if (logId) {
+      const current = await archivist.page.request.get(`/api/member/logs/${logId}`);
+      if (current.ok()) await archivist.page.request.delete(`/api/member/logs/${logId}?version=${(await current.json()).version}`, { headers });
+    }
+    await archivist.context.close();
+    await adminContext.request.delete(`/api/admin/members/${memberId}`, { headers });
+    await adminContext.close();
+  }
+});
+
 test('Archivists get no Manage page or Edit on a published log; a Traveller\'s nav has no Manage link', async ({ browser }) => {
   const adminContext = await browser.newContext({ storageState: ADMIN_STATE });
   const response = await adminContext.request.post('/api/admin/members', { headers, data: { username: 'e2e.archonly', displayName: 'E2E Arch Only', role: 'Archivist', password: PASSWORD } });

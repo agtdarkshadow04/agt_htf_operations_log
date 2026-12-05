@@ -6,7 +6,7 @@ import { ApiError } from '../lib/client';
 import type { FieldError } from '../lib/errors';
 import { errorText, fieldErrorText } from '../lib/errors';
 import { DEFAULT_GALAXY, EVENT_TYPES, GALAXIES, SIGNIFICANCES, portalCode, splitNames } from '../lib/logFields';
-import { createLog, getMemberLog, reviewRevision, reviseLog, transitionLog, updateLog, uploadImage } from '../lib/memberApi';
+import { createLog, getMemberLog, reviewRevision, reviseLog, transitionLog, updateLog, uploadImage, withdrawRevision } from '../lib/memberApi';
 import { UPLOAD_ACCEPT, UPLOAD_TYPES, parseUploadUrl } from '../lib/uploads';
 import { MAX_NOTE_LENGTH } from '../lib/logRules';
 import { LOG_LIMITS, validateLogInput } from '../lib/validation';
@@ -134,8 +134,10 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     const controller = new AbortController();
     getMemberLog(id, controller.signal).then((loaded) => {
       setLog(loaded);
-      // A published log is edited through its open revision, if it has one (#9); a Manager edits the log itself (#44).
-      setForm(formOf(loaded.revision && !roleAtLeast(member.role, 'Manager') ? loaded.revision.content : loaded));
+      // A published log is edited through its open revision, if it has one (#9); a Manager edits the log itself (#44),
+      // except while the open revision is their own (only its author may withdraw it).
+      const ownRevision = loaded.actions.includes('withdrawRevision');
+      setForm(formOf(loaded.revision && (!roleAtLeast(member.role, 'Manager') || ownRevision) ? loaded.revision.content : loaded));
       setLoading(false);
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
@@ -152,12 +154,14 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
 
   /**
    * A published log changes through a revision: the published text stays until an Archivist accepts it. A Manager
-   * edits it directly instead (#44), once its open revision, if any, is accepted or rejected (`deciding`).
+   * edits it directly instead (#44), once its open revision, if any, is accepted or rejected (`deciding`). A Manager's
+   * own open revision (from before a promotion) stays theirs to edit or withdraw, like any author's.
    */
   const published = log !== null && log.status === 'published';
-  const deciding = published && manager && log.revision !== null;
+  const ownRevision = published && log.revision !== null && log.actions.includes('withdrawRevision');
+  const deciding = published && manager && log.revision !== null && !ownRevision;
   const directEdit = published && log.actions.includes('edit');
-  const revising = published && !manager && log.actions.includes('revise');
+  const revising = published && (!manager || ownRevision) && log.actions.includes('revise');
   const editable = !deciding && (log === null || log.actions.includes('edit') || revising);
   const isDraft = log === null || log.status === 'draft';
 
@@ -178,6 +182,10 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
     } catch (error) {
       if (error instanceof ApiError && error.fields?.length) showErrors(error.fields);
       else setFormError(errorText(error, t));
+      // A revision opened while a Manager was editing (#44): reload the log, which shows it to decide first.
+      if (error instanceof ApiError && error.code === 'revision_open' && log) {
+        void getMemberLog(log.id).then(setLog).catch(() => {});
+      }
       return null;
     } finally {
       saving.current = false;
@@ -232,6 +240,22 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
       setForm(formOf(result.log));
       setDecisionNote('');
       setMessage(action === 'accept' ? t.revisionAccepted : t.revisionRejected);
+    } catch (error) {
+      setFormError(errorText(error, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Withdraws the member's own open revision (#9); the published log stays as it is. */
+  async function withdrawOwnRevision() {
+    if (!log) return;
+    setMessage('');
+    setFormError('');
+    setBusy(true);
+    try {
+      await withdrawRevision(log);
+      onDone(t.revisionWithdrawn);
     } catch (error) {
       setFormError(errorText(error, t));
     } finally {
@@ -445,6 +469,9 @@ export function WritePage({ id, member, translations: t, locale, offsetMinutes, 
             </fieldset>
             {notices.length > 0 && <ul className="write-notices">{notices.map((notice) => <li key={notice}>{notice}</li>)}</ul>}
             <div className="form-actions">
+              {ownRevision && (
+                <button className="button danger" type="button" onClick={() => void withdrawOwnRevision()}>{t.withdrawRevision}</button>
+              )}
               {canSubmit && (
                 <button className="button button-secondary" type="button" onClick={() => void save(false)}>{isDraft ? t.saveDraft : t.saveChanges}</button>
               )}

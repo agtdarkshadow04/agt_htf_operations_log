@@ -493,13 +493,15 @@ a log closes its open revision. Every step is in the log's history.
 **Manage** (`/?page=manage`, Managers) lists every log in the archive, imported logs included, except other members'
 drafts, the most recently changed first. It has the feed's search and filters and a **Status** choice, and each log
 offers **Edit**, the status actions an Archivist has, **Delete** and its **History**. A published log's page offers
-Managers **Edit** too.
+Managers **Edit** too. The search form's name and place suggestions come from published logs only; typing a name in
+full still finds logs in every status.
 
 A Manager edits any log directly, in any status but another member's draft. A published log changes **in place**: the
 feed, the log's page and the published CSV show the change as soon as it is saved, the log keeps its place in the CSV,
 and its history records the edit with the Manager's name. If the log has an open revision, the Manager's edit page shows
 it first, with **Accept the revision** and **Reject the revision**: the Manager decides on it before editing, so a
-proposed change is never silently lost (the server refuses an edit meanwhile, `409 revision_open`).
+proposed change is never silently lost (the server refuses an edit meanwhile, `409 revision_open`). A revision the Manager proposed
+themselves before they became a Manager stays theirs: they edit or withdraw it like any author.
 
 The Admin's **Operations logs** tab does not edit content: the Admin stays separate from members, as the AGT spec has
 it. To edit logs, the Admin makes a member a Manager in the **Members** tab.

@@ -63,20 +63,34 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
   const [filters, setFilters] = useState<LogFilters>(emptyFilters);
   const [statusFilter, setStatusFilter] = useState<LogStatus | ''>('');
   const [total, setTotal] = useState<number | null>(null);
+  /** Counts the list's requests, so an answer to an older search or status filter is dropped. */
+  const requestRef = useRef(0);
   const status = (log: MemberLog) => (t as Record<string, string>)[`status.${log.status}`] ?? log.status;
 
   const load = useCallback(async (cursor: string | null) => {
+    const request = ++requestRef.current;
     try {
       const page = scope === 'manage' ? await listManagedLogs(statusFilter, filters, cursor) : { ...await listMemberLogs(scope, cursor), total: null };
+      if (request !== requestRef.current) return;
       setLogs((current) => (cursor ? [...current, ...page.items] : page.items));
       setNextCursor(page.nextCursor);
       setTotal(page.total);
     } catch (error) {
-      setProblem(errorText(error, t));
+      if (request === requestRef.current) setProblem(errorText(error, t));
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   }, [scope, t, statusFilter, filters]);
+
+  /**
+   * Puts a log's new state in the list, or drops it when the list no longer shows it: the queue keeps only logs
+   * waiting for review, and a Manage list filtered by status only logs with that status (#44).
+   */
+  const replace = (updated: MemberLog, keep: boolean) => {
+    const drop = !keep || (scope === 'manage' && statusFilter !== '' && updated.status !== statusFilter);
+    setLogs((current) => (drop ? current.filter((item) => item.id !== updated.id) : current.map((item) => (item.id === updated.id ? updated : item))));
+    if (drop) setTotal((count) => (count === null ? null : Math.max(0, count - 1)));
+  };
 
   useEffect(() => {
     void load(null);
@@ -93,25 +107,22 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
       if (action === 'delete') {
         await deleteLog(log);
         setLogs((current) => current.filter((item) => item.id !== log.id));
+        setTotal((count) => (count === null ? null : Math.max(0, count - 1)));
         setMessage(t.logDeleted);
       } else if (isRevisionAction(action)) {
         const result = action === 'revision-withdraw'
           ? await withdrawRevision(log)
           : await reviewRevision(log, action.slice('revision-'.length) as RevisionAction, action === 'revision-accept' ? undefined : text);
         const waiting = result.log.status === 'submitted' || result.log.revision?.status === 'submitted';
-        setLogs((current) => (scope === 'queue' && !waiting
-          ? current.filter((item) => item.id !== log.id)
-          : current.map((item) => (item.id === log.id ? result.log : item))));
+        replace(result.log, scope !== 'queue' || waiting);
         setMessage(({
           'revision-accept': t.revisionAccepted, 'revision-request-changes': t.revisionReturned, 'revision-reject': t.revisionRejected,
           'revision-withdraw': t.revisionWithdrawn,
         } as Record<string, string>)[action]);
       } else {
         const result = await transitionLog(log, action, text);
-        // The queue keeps only submitted logs; My logs and Manage keep them all.
-        setLogs((current) => (scope === 'queue' && result.log.status !== 'submitted'
-          ? current.filter((item) => item.id !== log.id)
-          : current.map((item) => (item.id === log.id ? result.log : item))));
+        // The queue keeps only submitted logs; My logs keeps them all, Manage those its status filter shows.
+        replace(result.log, scope !== 'queue' || result.log.status === 'submitted');
         setMessage(({
           submit: t.logSubmitted, withdraw: t.logWithdrawn, publish: t.logPublished, 'request-changes': t.changesRequestedDone,
           reject: t.logRejected, unpublish: t.logUnpublished,
