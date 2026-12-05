@@ -90,7 +90,11 @@ test('a Traveller uploads an image that stays private until the log is published
     expect(image.headers()['x-content-type-options']).toBe('nosniff');
     const reader = await visitor.newPage();
     await reader.goto(`/?log=${logId}`);
-    await expect(reader.getByRole('img', { name: 'The academy' })).toBeVisible();
+    // The image itself, loaded from the app, not the "image unavailable" placeholder (which is also role="img").
+    const shown = reader.locator('img.log-image[alt="The academy"]');
+    await expect(shown).toHaveAttribute('src', finalSrc!);
+    await expect.poll(() => shown.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+    await expect(reader.locator('.image-fallback')).toHaveCount(0);
     const csv = await (await visitor.request.get('/api/published-logs.csv')).text();
     expect(csv).toContain(`http://127.0.0.1:${E2E_PORT}${finalSrc}`);
   } finally {
