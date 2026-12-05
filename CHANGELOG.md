@@ -14,10 +14,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   first publication can be announced in a Discord channel through a webhook. Off by default (`discord.enabled`, a
   dashboard setting); it needs the new secret `AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL` (a
   `https://discord.com/api/webhooks/<id>/<token>` address; any other value stops the server at startup) and
-  `site.publicUrl`. `discord.timeoutSeconds` (config file only, default 10) limits the wait for Discord. An
-  announcement shows the log's title in bold, the start of its text with a **Read full log** link to its page, and its
-  date with the stardate, place, significance, event type and reporting traveller; the text is never read as Discord
-  formatting, so that link is its only link.
+  `site.publicUrl`. `discord.timeoutSeconds` (config file only, default 10) limits the wait for Discord.
 - **Notify Discord** beside every Publish: the review queue, My logs and the Manage page, and the Admin's Operations
   logs tab offer a ticked box on a log's first publication while announcements are available; unticking it publishes
   without an announcement. The Import tab offers it unticked for the imported published logs. Publishing again never

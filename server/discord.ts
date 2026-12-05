@@ -71,20 +71,7 @@ const cut = (text: string, max: number) => {
   return characters.length <= max ? text : `${characters.slice(0, max - 1).join('')}…`;
 };
 
-/**
- * Discord Markdown made literal: a backslash before every character it could read as formatting, so the log's text
- * never adds bold, links or headings of its own, and the **Read full log** link stays the only link.
- */
-export const escapeDiscordMarkdown = (text: string): string => text.replace(/[\\*_~`|>[\]()#<:-]/g, (character) => `\\${character}`);
-
-/** The link text under a log's excerpt. Announcements are in English, like the log content they quote. */
-export const READ_FULL_LOG = 'Read full log';
-
-/**
- * The webhook body of a published log: one embed of public fields, and no mentions, ever (`allowed_mentions`). The
- * title is plain text (Discord shows it bold); the excerpt ends with a **Read full log** link to the log's page, which
- * says plainly where the rest of a cut-off text is.
- */
+/** The webhook body of a published log: one embed of public fields, and no mentions, ever (`allowed_mentions`). */
 export function announcementPayload(log: ApiLog, publicUrl: string, siteTitle: string): Record<string, unknown> {
   const stardate = agtStardate(log.startDate);
   const date = log.endDate && log.endDate !== log.startDate ? `${log.startDate} – ${log.endDate}` : log.startDate;
@@ -99,7 +86,8 @@ export function announcementPayload(log: ApiLog, publicUrl: string, siteTitle: s
     allowed_mentions: { parse: [] },
     embeds: [{
       title: cut(log.title, 256),
-      description: `${escapeDiscordMarkdown(logExcerpt(log.body, 400))}\n\n[${READ_FULL_LOG}](${publicUrl}/?log=${encodeURIComponent(log.id)})`,
+      url: `${publicUrl}/?log=${encodeURIComponent(log.id)}`,
+      description: cut(logExcerpt(log.body, 400), 4096),
       fields,
       footer: { text: cut(siteTitle, 2048) },
     }],
