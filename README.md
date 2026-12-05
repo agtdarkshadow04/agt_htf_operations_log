@@ -493,8 +493,7 @@ a log closes its open revision. Every step is in the log's history.
 **Manage** (`/?page=manage`, Managers) lists every log in the archive, imported logs included, except other members'
 drafts, the most recently changed first. It has the feed's search and filters and a **Status** choice, and each log
 offers **Edit**, the status actions an Archivist has, **Delete** and its **History**. A published log's page offers
-Managers **Edit** too. The search form's name and place suggestions come from published logs only; typing a name in
-full still finds logs in every status.
+Managers **Edit** too. The search form suggests the names and places of every log on the page, in every status.
 
 A Manager edits any log directly, in any status but another member's draft. A published log changes **in place**: the
 feed, the log's page and the published CSV show the change as soon as it is saved, the log keeps its place in the CSV,

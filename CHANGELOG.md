@@ -18,7 +18,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `iam.roleMap` can map an AGT tier to it (`config.example.yaml` now suggests `ADMIN: Manager`).
 - **The Manage page** (`?page=manage`, Managers only): every log except other members' drafts, most recently changed
   first, with the feed's search and filters, a status filter and the number of matches
-  (`GET /api/member/logs/manage`).
+  (`GET /api/member/logs/manage`). Its search form suggests the names and places of every log it lists, in every
+  status (`GET /api/member/logs/manage/facets`); the feed's suggestions still come from published logs only.
 - **Propose a change on every published log**: the log page's review panel now offers an edit link on every
   published log: **Edit** for Managers, **Propose a change** for other members, **Edit the revision** when theirs is
   open.

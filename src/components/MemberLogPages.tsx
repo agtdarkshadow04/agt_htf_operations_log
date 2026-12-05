@@ -179,7 +179,7 @@ function LogList({ scope, translations: t, locale, offsetMinutes, onEdit, onChan
       )}
       {manage && (
         <div className="manage-filters">
-          <LogSearch filters={filters} translations={t} onSearch={(next) => { setLoading(true); setFilters(next); }} />
+          <LogSearch filters={filters} translations={t} facetsPath="/api/member/logs/manage/facets" onSearch={(next) => { setLoading(true); setFilters(next); }} />
           <label className="field manage-status">
             <span>{t.manageStatus}</span>
             <select value={statusFilter} onChange={(change) => { setLoading(true); setStatusFilter(change.target.value as LogStatus | ''); }}>

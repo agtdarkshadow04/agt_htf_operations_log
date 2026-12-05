@@ -15,13 +15,15 @@ interface LogSearchProps {
   translations: Translations;
   /** Applies a search: the feed's address changes (FE-4) and the list reloads. */
   onSearch: (filters: LogFilters) => void;
+  /** Where the name fields' suggestions come from: the published logs, or the Manage page's logs (#44). */
+  facetsPath?: string;
 }
 
 /**
  * The feed's search and filters (#13): words, then event type, significance, places, a traveller, a civilization and a
  * range of start dates. Checked here with the server's rules first (FE-6); everything lives in the address bar.
  */
-export function LogSearch({ filters, translations: t, onSearch }: LogSearchProps) {
+export function LogSearch({ filters, translations: t, onSearch, facetsPath = '/api/logs/facets' }: LogSearchProps) {
   const [draft, setDraft] = useState<LogFilters>(filters);
   const [errors, setErrors] = useState<Partial<Record<keyof LogFilters, string>>>({});
   const [facets, setFacets] = useState<Facets | null>(null);
@@ -34,11 +36,11 @@ export function LogSearch({ filters, translations: t, onSearch }: LogSearchProps
   // Suggestions for the name fields; the form works without them.
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<Facets>('/api/logs/facets', { signal: controller.signal }).then(setFacets).catch((error: unknown) => {
+    apiRequest<Facets>(facetsPath, { signal: controller.signal }).then(setFacets).catch((error: unknown) => {
       if (!isAbortError(error)) setFacets(null);
     });
     return () => controller.abort();
-  }, []);
+  }, [facetsPath]);
 
   const labels: Record<keyof LogFilters, string> = {
     q: t.searchLabel, eventType: t.fieldEventType, significance: t.fieldSignificance, galaxy: t.fieldGalaxy, region: t.fieldRegion,
