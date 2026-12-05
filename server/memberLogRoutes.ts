@@ -2,13 +2,16 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { Type } from '@sinclair/typebox';
+import { validateLogFilters } from '../src/lib/logSearch';
 import { setAudit } from './audit';
 import type { AppContext } from './context';
+import { HttpError } from './http';
 import { LogService } from './memberLogs';
 import type { LogActor, MemberLog } from './memberLogs';
 import { SECURITY, errorResponses } from './openapi';
 import {
-  LogCreateSchema, LogDeleteQuery, LogNoteSchema, LogUpdateSchema, LogVersionSchema, MemberLogCountsSchema, MemberLogListQuery,
+  LogCreateSchema, LogDeleteQuery, LogNoteSchema, LogUpdateSchema, LogVersionSchema, ManagedLogListQuery, ManagedLogPageSchema,
+  MemberLogCountsSchema, MemberLogListQuery,
   MemberLogPageSchema, MemberLogResultSchema, MemberLogSchema, NoContent, RevisionActionSchema, RevisionUpdateSchema,
   RevisionWithdrawQuery,
 } from './schemas';
@@ -45,6 +48,22 @@ export function registerMemberLogRoutes(fastify: FastifyInstance, context: AppCo
       response: { 200: MemberLogPageSchema, ...errorResponses },
     },
   }, async (request) => service().list(actorOf(request), request.query.scope ?? 'mine', request.query));
+
+  app.get('/api/member/logs/manage', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'listManagedLogs', tags: ['writing'],
+      summary: 'Lists every log but other members\' drafts, filtered like the feed and by status, last changed first (Managers, #44).',
+      security: SECURITY.memberRead,
+      querystring: ManagedLogListQuery,
+      response: { 200: ManagedLogPageSchema, ...errorResponses },
+    },
+  }, async (request) => {
+    const { limit, cursor, status, ...raw } = request.query;
+    const filters = validateLogFilters(raw);
+    if (!filters.ok) throw new HttpError(400, 'validation_failed', filters.errors[0].message, filters.errors);
+    return service().listManaged(actorOf(request), status ?? null, filters.value, { limit, cursor });
+  });
 
   app.get('/api/member/logs/counts', {
     config: { writesData: false },

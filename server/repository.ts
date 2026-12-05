@@ -551,9 +551,9 @@ export interface LogFeedPosition { startDate: string; id: string }
  * type and significance; galaxy, region and system ignoring case; a traveller who reported or is mentioned, or a
  * civilization, by normalized name; and a range of start dates. Parameterized throughout (SRV-4).
  */
-function filterConditions(filters: LogFilters): { sql: string; params: (string | number)[] } {
-  const where = ["status = 'published'"];
-  const params: (string | number)[] = [];
+function filterConditions(filters: LogFilters, base: { where: string[]; params: (string | number)[] } = { where: ["status = 'published'"], params: [] }): { sql: string; params: (string | number)[] } {
+  const where = [...base.where];
+  const params: (string | number)[] = [...base.params];
   const match = ftsQuery(filters.q);
   if (filters.q.trim() && !match) where.push('0');
   if (match) { where.push('id IN (SELECT log_id FROM logs_fts WHERE logs_fts MATCH ?)'); params.push(match); }
@@ -596,6 +596,29 @@ export function listPublishedLogs(db: Db, options: { limit: number; after: LogFe
     next: rows.length > options.limit && last ? { startDate: last.start_date, id: last.id } : null,
     total,
   };
+}
+
+/**
+ * The Manage page (#44): every log but other members' drafts, imported logs included, matching the feed's filters
+ * (#13) and optionally one status; last changed first, the ID breaking ties (API-8), with how many match in all.
+ */
+export function listManagedLogs(db: Db, options: { viewerId: string; status: LogStatus | null; filters: LogFilters }, page: { limit: number; after: MemberLogPosition | null }):
+  { items: MemberLogRecord[]; next: MemberLogPosition | null; total: number } {
+  const base = { where: ["(status <> 'draft' OR author_id = ?)"], params: [options.viewerId] as (string | number)[] };
+  if (options.status) { base.where.push('status = ?'); base.params.push(options.status); }
+  const { sql, params } = filterConditions(options.filters, base);
+  const total = (db.prepare(`SELECT count(*) AS n FROM logs WHERE ${sql}`).get(...params) as { n: number }).n;
+  const where = [`logs.id IN (SELECT id FROM logs WHERE ${sql})`];
+  const values = [...params];
+  if (page.after) {
+    where.push('(logs.updated_at < ? OR (logs.updated_at = ? AND logs.id < ?))');
+    values.push(page.after.at, page.after.at, page.after.id);
+  }
+  const rows = db.prepare(`${FULL_LOG_SELECT} WHERE ${where.join(' AND ')} ORDER BY logs.updated_at DESC, logs.id DESC LIMIT ?`)
+    .all(...values, page.limit + 1) as FullLogRow[];
+  const items = rows.slice(0, page.limit).map((row) => toMemberLog(db, row));
+  const last = items.at(-1);
+  return { items, next: rows.length > page.limit && last ? { at: last.updatedAt, id: last.id } : null, total };
 }
 
 /** A traveller's or a civilization's service record (#14): what the published logs say about them. */

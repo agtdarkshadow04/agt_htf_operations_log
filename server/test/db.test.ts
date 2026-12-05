@@ -52,6 +52,70 @@ describe('database migrations', () => {
     }
   });
 
+  it('rebuilds members for the Manager role without losing a row or a reference to it (0008, #44)', () => {
+    const db = new Database(path.join(dir, 'manager.sqlite'));
+    try {
+      db.pragma('foreign_keys = ON');
+      runMigrations(db, undefined, MIGRATIONS.filter((candidate) => candidate.version <= 7));
+      const at = '2026-01-01T00:00:00.000Z';
+      const member = '5a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c';
+      const log = '6a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c';
+      db.prepare(`INSERT INTO members (id, auth_source, username, display_name, password_hash, role, is_active, created_at, updated_at)
+        VALUES (?, 'local', 'fulgre', 'Fulgre', 'hash', 'Archivist', 1, ?, ?)`).run(member, at, at);
+      db.prepare('INSERT INTO member_sessions (token_hash, member_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run('t'.repeat(64), member, at, at);
+      db.prepare(`INSERT INTO logs (id, status, title, body, start_date, significance, event_type, galaxy, reporting_traveller,
+        author_id, created_at, updated_at) VALUES (?, 'published', 'T', 'B', '2026-06-05', 'Low', 'Lore', 'Hyades', 'Fulgre', ?, ?, ?)`).run(log, member, at, at);
+      db.prepare(`INSERT INTO log_events (id, log_id, actor_type, actor_id, actor_name, action, created_at)
+        VALUES ('7a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', ?, 'member', ?, 'Fulgre', 'published', ?)`).run(log, member, at);
+      db.prepare(`INSERT INTO log_revisions (id, log_id, author_type, author_id, author_name, content, base_version, status, submitted_at, created_at, updated_at)
+        VALUES ('8a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', ?, 'member', ?, 'Fulgre', '{}', 1, 'submitted', ?, ?, ?)`).run(log, member, at, at, at);
+      db.prepare(`INSERT INTO uploads (id, owner_id, mime_type, extension, size, sha256, width, height, created_at, updated_at)
+        VALUES ('9a2b8c1e-9d4a-4f6b-8a2c-1e5d7f9b0a3c', ?, 'image/png', 'png', 1, ?, 1, 1, ?, ?)`).run(member, 'a'.repeat(64), at, at);
+
+      assert.equal(runMigrations(db), SCHEMA_VERSION);
+      assert.equal(db.pragma('foreign_keys', { simple: true }), 1, 'foreign keys are back on');
+      // Nothing cascaded or was set to NULL when the old table went.
+      const one = (sql: string) => db.prepare(sql).get();
+      assert.deepEqual(one('SELECT username, role FROM members'), { username: 'fulgre', role: 'Archivist' });
+      assert.deepEqual(one('SELECT member_id FROM member_sessions'), { member_id: member });
+      assert.deepEqual(one('SELECT author_id FROM logs'), { author_id: member });
+      assert.deepEqual(one('SELECT actor_id FROM log_events'), { actor_id: member });
+      assert.deepEqual(one('SELECT author_id FROM log_revisions'), { author_id: member });
+      assert.deepEqual(one('SELECT owner_id FROM uploads'), { owner_id: member });
+      assert.deepEqual(db.pragma('foreign_key_check'), []);
+      // The new role is accepted, an unknown one still refused, and the references still act.
+      db.prepare("UPDATE members SET role = 'Manager'").run();
+      assert.throws(() => db.prepare("UPDATE members SET role = 'Overlord'").run(), /CHECK constraint failed/);
+      db.prepare('DELETE FROM members').run();
+      assert.deepEqual(one('SELECT count(*) AS n FROM member_sessions'), { n: 0 }, 'sessions still cascade');
+      assert.deepEqual(one('SELECT author_id FROM logs'), { author_id: null }, 'authors are still set to NULL');
+      const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'members' AND sql IS NOT NULL").all() as { name: string }[])
+        .map((index) => index.name).sort();
+      assert.deepEqual(indexes, ['members_created', 'members_iam_traveller_id', 'members_username']);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('refuses a foreign-keys-off migration that breaks a reference, and keeps foreign keys on', () => {
+    const db = new Database(':memory:');
+    try {
+      db.pragma('foreign_keys = ON');
+      const migrations = [
+        { version: 1, name: 'parents', sql: `CREATE TABLE parent (id TEXT PRIMARY KEY) STRICT;
+          CREATE TABLE child (parent_id TEXT REFERENCES parent (id)) STRICT;
+          INSERT INTO parent VALUES ('p'); INSERT INTO child VALUES ('p');` },
+        { version: 2, name: 'broken', sql: 'DELETE FROM parent;', foreignKeysOff: true },
+      ];
+      assert.throws(() => runMigrations(db, undefined, migrations, 'Test'), /Test migration broken left 1 broken foreign key reference/);
+      assert.equal(schemaVersion(db), 1, 'rolled back');
+      assert.deepEqual(db.prepare('SELECT id FROM parent').all(), [{ id: 'p' }]);
+      assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
+    } finally {
+      db.close();
+    }
+  });
+
   it('upgrades a database from every released schema version, keeping its data', () => {
     for (let from = 1; from < SCHEMA_VERSION; from += 1) {
       const file = path.join(dir, `from-${from}.sqlite`);

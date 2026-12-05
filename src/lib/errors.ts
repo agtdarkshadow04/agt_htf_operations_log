@@ -18,6 +18,8 @@ export const ERROR_CODES = [
   'unexpected_file',
   // Image uploads (#10, SEC-9).
   'unsupported_image', 'uploads_disabled',
+  // The Manager role (#44): a direct edit of a published log waits for its open revision.
+  'revision_open',
 ] as const;
 
 /** App-specific error codes that only the admin dashboard can get; their strings live in `src/admin/i18n.ts`. */

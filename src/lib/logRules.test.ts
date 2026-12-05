@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { LOG_STATUSES, allowedLogActions, canSeeLog, canSetReportingTraveller } from './logRules';
+import { LOG_STATUSES, allowedLogActions, canSeeLog, canSetReportingTraveller, isManager } from './logRules';
 import type { LogStatus, LogViewer } from './logRules';
 
 const author: LogViewer = { kind: 'member', id: 'a', role: 'Traveller' };
 const otherTraveller: LogViewer = { kind: 'member', id: 'b', role: 'Traveller' };
 const archivist: LogViewer = { kind: 'member', id: 'c', role: 'Archivist' };
 const archivistAuthor: LogViewer = { kind: 'member', id: 'a', role: 'Archivist' };
+const manager: LogViewer = { kind: 'member', id: 'm', role: 'Manager' };
+const managerAuthor: LogViewer = { kind: 'member', id: 'a', role: 'Manager' };
 const admin: LogViewer = { kind: 'admin' };
 const log = (status: LogStatus) => ({ status, authorId: 'a' });
 
@@ -52,6 +54,38 @@ describe('log rules (#9): role × action × status', () => {
     assert.equal(canSetReportingTraveller(author), false);
     assert.equal(canSetReportingTraveller(archivist), true);
     assert.equal(canSetReportingTraveller(admin), true);
+  });
+});
+
+describe('Manager rules (#44): an Archivist who also edits published logs directly', () => {
+  const open = { status: 'submitted' as const, authorType: 'member' as const, authorId: 'c' };
+
+  it('gives Managers every Archivist action, and Edit on a published log without an open revision', () => {
+    const expected: Record<LogStatus, string[]> = {
+      draft: [],
+      submitted: ['edit', 'publish', 'requestChanges', 'reject', 'delete'],
+      changes_requested: ['edit', 'reject', 'delete'],
+      published: ['edit', 'unpublish', 'delete', 'revise'],
+      rejected: ['edit', 'delete'],
+      unpublished: ['edit', 'publish', 'delete'],
+    };
+    for (const status of LOG_STATUSES) assert.deepEqual(allowedLogActions(manager, log(status)), expected[status], status);
+    assert.deepEqual(allowedLogActions(manager, { status: 'published', authorId: null }), expected.published, 'imported logs');
+    assert.deepEqual(allowedLogActions(managerAuthor, log('published')), expected.published, 'their own published log');
+    assert.deepEqual(allowedLogActions(managerAuthor, log('draft')), ['edit', 'submit', 'delete'], 'their own draft');
+  });
+
+  it('decides an open revision before editing: no Edit while one is open', () => {
+    assert.deepEqual(allowedLogActions(manager, log('published'), open), ['unpublish', 'delete', 'revise', 'acceptRevision', 'requestRevisionChanges', 'rejectRevision']);
+  });
+
+  it('keeps other members\' drafts private and never makes the Admin or an Archivist a Manager', () => {
+    assert.equal(canSeeLog(manager, log('draft')), false);
+    assert.equal(isManager(manager), true);
+    for (const viewer of [admin, archivist, author]) {
+      assert.equal(isManager(viewer), false);
+      assert.equal(allowedLogActions(viewer, log('published')).includes('edit'), false);
+    }
   });
 });
 
