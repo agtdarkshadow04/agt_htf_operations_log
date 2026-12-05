@@ -72,10 +72,19 @@ const cut = (text: string, max: number) => {
 };
 
 /**
- * Discord Markdown made literal: a backslash before every character it could read as formatting, so the log's text
- * never adds bold, links or headings of its own, and the **Read full log** link stays the only link.
+ * Discord Markdown made literal: a backslash before every character it could read as formatting, and before the dot
+ * of a leading `1.` (an ordered list), so the log's text never adds bold, links, headings or lists of its own, and
+ * the **Read full log** link stays the only link.
  */
-export const escapeDiscordMarkdown = (text: string): string => text.replace(/[\\*_~`|>[\]()#<:-]/g, (character) => `\\${character}`);
+export const escapeDiscordMarkdown = (text: string): string => text
+  .replace(/[\\*_~`|>[\]()#<:-]/g, (character) => `\\${character}`)
+  .replace(/^(\s*\d+)\./gm, '$1\\.');
+
+/**
+ * A link target Discord Markdown reads whole: its parentheses percent-encoded, so a `)` in `site.publicUrl` never ends
+ * the link early (the URL check already encodes spaces).
+ */
+const markdownLinkTarget = (url: string): string => url.replace(/\(/g, '%28').replace(/\)/g, '%29');
 
 /** The link text under a log's excerpt. Announcements are in English, like the log content they quote. */
 export const READ_FULL_LOG = 'Read full log';
@@ -99,7 +108,7 @@ export function announcementPayload(log: ApiLog, publicUrl: string, siteTitle: s
     allowed_mentions: { parse: [] },
     embeds: [{
       title: cut(log.title, 256),
-      description: `${escapeDiscordMarkdown(logExcerpt(log.body, 400))}\n\n[${READ_FULL_LOG}](${publicUrl}/?log=${encodeURIComponent(log.id)})`,
+      description: `${escapeDiscordMarkdown(logExcerpt(log.body, 400))}\n\n[${READ_FULL_LOG}](${markdownLinkTarget(`${publicUrl}/?log=${encodeURIComponent(log.id)}`)})`,
       fields,
       footer: { text: cut(siteTitle, 2048) },
     }],

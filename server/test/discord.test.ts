@@ -259,6 +259,22 @@ describe('the sender', () => {
     assert.equal(link, '[Read full log](https://logs.example.org/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)');
   });
 
+  it('keeps a leading number literal, so the excerpt never becomes an ordered list', () => {
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: '1. Scouts reached Isma O29 on day 2. Then 3. more',
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, 'https://logs.example.org', 'S') as { embeds: { description: string }[] };
+    assert.equal(payload.embeds[0].description.split('\n\n')[0], '1\\. Scouts reached Isma O29 on day 2. Then 3. more');
+  });
+
+  it('percent-encodes parentheses in the link, so a site.publicUrl with them keeps the whole link', () => {
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: 'Text',
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, 'https://example.org/htf_(logs)', 'S') as { embeds: { description: string }[] };
+    assert.equal(payload.embeds[0].description, 'Text\n\n[Read full log](https://example.org/htf_%28logs%29/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)');
+  });
+
   it('drops the announcement of a log no longer published, without sending it', async () => {
     const { test, asAdmin, id } = await queued();
     const log = (await asAdmin('GET', `/api/admin/operations-logs/${id}`)).json() as { version: number };
