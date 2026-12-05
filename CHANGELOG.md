@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- **Uploaded images are shown** ([#10](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/10)): an image
+  uploaded to a log was stored and served, but the log's page, its card in the feed and the write page's preview showed
+  "image unavailable" instead, because they only accepted absolute `http(s)` addresses and an upload's address is the
+  app's own `/uploads/<id>.<ext>`. They now load uploaded images from the app; the published CSV and the Atom feed
+  already linked them correctly.
 - **The header's brand leads home** ([#43](https://github.com/agtdarkshadow04/agt_htf_operations_log/issues/43)):
   the HTF logo and the "Hyades Travellers Foundation / Operations Log" lockup are now one link to the home page,
   named after its visible text plus "home page", in all 10 languages. It opens the feed in place, clears the search and filters, and
