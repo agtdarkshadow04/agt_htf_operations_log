@@ -275,6 +275,22 @@ describe('the sender', () => {
     assert.equal(payload.embeds[0].description, 'Text\n\n[Read full log](https://example.org/htf_%28logs%29/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)');
   });
 
+  it('cuts the escaped excerpt to fit 4096 characters with the whole link, never inside an escape', () => {
+    const publicUrl = `https://logs.example.org/${'p'.repeat(3900)}`;
+    const payload = announcementPayload({
+      id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', title: 'T', body: '*'.repeat(400),
+      startDate: '2026-01-02', endDate: '', significance: 'Low', eventType: 'Lore', galaxy: 'Euclid', region: '', system: '', planet: '', reportingTraveller: 'R',
+    } as never, publicUrl, 'S') as { embeds: { description: string }[] };
+    const { description } = payload.embeds[0];
+    const link = `\n\n[Read full log](${publicUrl}/?log=7c9e6679-7425-40de-944b-e07fc1f90ae7)`;
+    assert.ok(description.endsWith(link));
+    assert.ok([...description].length <= 4096);
+    const excerpt = description.slice(0, -link.length);
+    // Whole \* pairs only, then the ellipsis: no backslash is left escaping the ellipsis.
+    assert.match(excerpt, /^(\\\*)+…$/);
+    assert.ok([...excerpt].length >= 4096 - [...link].length - 1);
+  });
+
   it('drops the announcement of a log no longer published, without sending it', async () => {
     const { test, asAdmin, id } = await queued();
     const log = (await asAdmin('GET', `/api/admin/operations-logs/${id}`)).json() as { version: number };

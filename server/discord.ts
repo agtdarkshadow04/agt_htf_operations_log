@@ -86,6 +86,24 @@ export const escapeDiscordMarkdown = (text: string): string => text
  */
 const markdownLinkTarget = (url: string): string => url.replace(/\(/g, '%28').replace(/\)/g, '%29');
 
+/**
+ * Escaped text cut to at most `max` characters, never inside an escape sequence: a `\\` and the character it escapes
+ * stay together, and a cut text ends with `…`.
+ */
+const cutEscaped = (escaped: string, max: number): string => {
+  const units = escaped.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  if (units.reduce((length, unit) => length + [...unit].length, 0) <= max) return escaped;
+  let length = 0;
+  let text = '';
+  for (const unit of units) {
+    const size = [...unit].length;
+    if (length + size > max - 1) break;
+    text += unit;
+    length += size;
+  }
+  return `${text}…`;
+};
+
 /** The link text under a log's excerpt. Announcements are in English, like the log content they quote. */
 export const READ_FULL_LOG = 'Read full log';
 
@@ -104,11 +122,13 @@ export function announcementPayload(log: ApiLog, publicUrl: string, siteTitle: s
     { name: 'Event type', value: log.eventType },
     { name: 'Reporting traveller', value: log.reportingTraveller },
   ].filter((field) => field.value.trim() !== '').map((field) => ({ name: field.name, value: cut(field.value, 1024), inline: field.name !== 'Place' }));
+  // Discord refuses a description over 4096 characters: the excerpt gives way, the link stays whole.
+  const link = `\n\n[${READ_FULL_LOG}](${markdownLinkTarget(`${publicUrl}/?log=${encodeURIComponent(log.id)}`)})`;
   return {
     allowed_mentions: { parse: [] },
     embeds: [{
       title: cut(log.title, 256),
-      description: `${escapeDiscordMarkdown(logExcerpt(log.body, 400))}\n\n[${READ_FULL_LOG}](${markdownLinkTarget(`${publicUrl}/?log=${encodeURIComponent(log.id)}`)})`,
+      description: `${cutEscaped(escapeDiscordMarkdown(logExcerpt(log.body, 400)), Math.max(1, 4096 - [...link].length))}${link}`,
       fields,
       footer: { text: cut(siteTitle, 2048) },
     }],
