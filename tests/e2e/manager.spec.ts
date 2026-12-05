@@ -76,8 +76,10 @@ test('a Manager decides a proposed change, then edits a published log directly',
     // The Manager finds it on the Manage page, searched like the feed and filtered by status.
     const page = manager.page;
     await page.reload();
+    const facets = page.waitForResponse((response) => response.url().endsWith('/api/member/logs/manage/facets'));
     await page.getByRole('navigation', { name: 'Member pages' }).getByRole('link', { name: 'Manage' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Manage logs' })).toBeFocused();
+    expect((await facets).status(), 'the Manage page suggests from its own logs').toBe(200);
     await page.getByLabel('Status').selectOption('published');
     const search = page.getByRole('search', { name: 'Search the logs' });
     await search.getByRole('searchbox', { name: 'Search the logs' }).fill('manager test');

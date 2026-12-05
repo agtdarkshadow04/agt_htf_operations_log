@@ -170,6 +170,29 @@ describe('the Manage page (#44)', () => {
   });
 });
 
+describe('the Manage page\'s search suggestions (#44)', () => {
+  it('suggests the names and places of every log the Manager may list, never another member\'s draft, for Managers only', async () => {
+    const { test, call, ok } = await world();
+    let submitted = await ok(await call('tess', 'POST', '/api/member/logs', complete({ region: 'Submitted Reach', mentionedTravellers: 'Sub Traveller' })));
+    submitted = await ok(await call('tess', 'POST', `/api/member/logs/${submitted.id}/submit`, { version: submitted.version }));
+    await ok(await call('tess', 'POST', '/api/member/logs', complete({ region: 'Hidden Draft Reach', mentionedCivilizations: 'Draft Civ' })));
+    await ok(await call('mona', 'POST', '/api/member/logs', complete({ system: 'Mona Own System' })));
+    const response = await call('mona', 'GET', '/api/member/logs/manage/facets');
+    assert.equal(response.statusCode, 200, response.body);
+    const facets = response.json() as { regions: string[]; systems: string[]; travellers: string[]; civilizations: string[] };
+    assert.ok(facets.regions.includes('Submitted Reach'));
+    assert.ok(facets.travellers.includes('Sub Traveller'));
+    assert.ok(facets.systems.includes('Mona Own System'), 'the Manager\'s own drafts');
+    assert.equal(facets.regions.includes('Hidden Draft Reach'), false, 'never another member\'s draft');
+    assert.equal(facets.civilizations.includes('Draft Civ'), false);
+    // The public suggestions still name published logs only.
+    const published = (await test.app.inject({ method: 'GET', url: '/api/logs/facets' })).json() as { regions: string[] };
+    assert.equal(published.regions.includes('Submitted Reach'), false);
+    for (const who of ['tess', 'arch'] as const) assert.equal((await call(who, 'GET', '/api/member/logs/manage/facets')).statusCode, 403, who);
+    assert.equal((await test.app.inject({ method: 'GET', url: '/api/member/logs/manage/facets' })).statusCode, 401);
+  });
+});
+
 describe('AGT sign-in maps an IAM tier to Manager (#44)', () => {
   it('accepts Manager in iam.roleMap and iam.defaultRole', async () => {
     const test = await createTestServer({ config: 'iam:\n  defaultRole: Traveller\n  roleMap:\n    ADMIN: Manager\n    SUBADMIN1: Archivist\n' });

@@ -648,14 +648,26 @@ export function nameRecord(db: Db, kind: 'traveller' | 'civilization', name: str
   return row && row.logs > 0 ? row : null;
 }
 
+export interface LogFacets { regions: string[]; systems: string[]; travellers: string[]; civilizations: string[] }
+
 /** What the published logs name, for the search form's suggestions (#13): each list sorted, without duplicates. */
-export function publishedLogFacets(db: Db): { regions: string[]; systems: string[]; travellers: string[]; civilizations: string[] } {
+export function publishedLogFacets(db: Db): LogFacets {
+  return logFacets(db, "logs.status = 'published'", []);
+}
+
+/** What the logs on a Manager's Manage page name (#44): every status, but only their own drafts, as the list shows. */
+export function managedLogFacets(db: Db, viewerId: string): LogFacets {
+  return logFacets(db, "(logs.status <> 'draft' OR logs.author_id = ?)", [viewerId]);
+}
+
+/** The suggestions of the logs that match `where` (a condition on `logs`, written here, never from input). */
+function logFacets(db: Db, where: string, params: string[]): LogFacets {
   // Places as the filter matches them, ignoring case: one spelling of each.
   const column = (name: 'region' | 'system') => (db.prepare(`SELECT min(trim(${name})) AS value FROM logs
-    WHERE status = 'published' AND trim(${name}) <> '' GROUP BY lower(trim(${name})) ORDER BY value COLLATE NOCASE LIMIT 1000`).all() as { value: string }[]).map((row) => row.value);
+    WHERE ${where} AND trim(${name}) <> '' GROUP BY lower(trim(${name})) ORDER BY value COLLATE NOCASE LIMIT 1000`).all(...params) as { value: string }[]).map((row) => row.value);
   const names = (kinds: string[]) => (db.prepare(`SELECT min(log_names.name) AS value FROM log_names JOIN logs ON logs.id = log_names.log_id
-    WHERE logs.status = 'published' AND log_names.kind IN (${kinds.map(() => '?').join(', ')})
-    GROUP BY log_names.normalized_name ORDER BY value COLLATE NOCASE LIMIT 1000`).all(...kinds) as { value: string }[]).map((row) => row.value);
+    WHERE ${where} AND log_names.kind IN (${kinds.map(() => '?').join(', ')})
+    GROUP BY log_names.normalized_name ORDER BY value COLLATE NOCASE LIMIT 1000`).all(...params, ...kinds) as { value: string }[]).map((row) => row.value);
   return {
     regions: column('region'),
     systems: column('system'),

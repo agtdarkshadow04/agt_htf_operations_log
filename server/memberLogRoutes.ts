@@ -10,7 +10,7 @@ import { LogService } from './memberLogs';
 import type { LogActor, MemberLog } from './memberLogs';
 import { SECURITY, errorResponses } from './openapi';
 import {
-  LogCreateSchema, LogDeleteQuery, LogNoteSchema, LogUpdateSchema, LogVersionSchema, ManagedLogListQuery, ManagedLogPageSchema,
+  LogCreateSchema, LogDeleteQuery, LogFacetsSchema, LogNoteSchema, LogUpdateSchema, LogVersionSchema, ManagedLogListQuery, ManagedLogPageSchema,
   MemberLogCountsSchema, MemberLogListQuery,
   MemberLogPageSchema, MemberLogResultSchema, MemberLogSchema, NoContent, RevisionActionSchema, RevisionUpdateSchema,
   RevisionWithdrawQuery,
@@ -64,6 +64,16 @@ export function registerMemberLogRoutes(fastify: FastifyInstance, context: AppCo
     if (!filters.ok) throw new HttpError(400, 'validation_failed', filters.errors[0].message, filters.errors);
     return service().listManaged(actorOf(request), status ?? null, filters.value, { limit, cursor });
   });
+
+  app.get('/api/member/logs/manage/facets', {
+    config: { writesData: false },
+    schema: {
+      operationId: 'getManagedLogFacets', tags: ['writing'],
+      summary: 'Lists the regions, systems, travellers and civilizations the Manage page\'s logs name, for its search form (Managers, #44).',
+      security: SECURITY.memberRead,
+      response: { 200: LogFacetsSchema, ...errorResponses },
+    },
+  }, async (request) => service().managedFacets(actorOf(request)));
 
   app.get('/api/member/logs/counts', {
     config: { writesData: false },

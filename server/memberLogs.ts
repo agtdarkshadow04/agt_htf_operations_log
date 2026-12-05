@@ -153,6 +153,12 @@ export class LogService {
     };
   }
 
+  /** The Manage page's search suggestions (#44): the names and places of every log the Manager may list. */
+  managedFacets(actor: LogActor & { kind: 'member' }): repo.LogFacets {
+    if (!isManager(viewerOf(actor))) throw forbidden();
+    return repo.managedLogFacets(this.db, actor.member.id);
+  }
+
   /** The header badges: the member's logs waiting for them, and, for Archivists, the review queue (#9). */
   counts(member: AdminMember): { changesRequested: number; review: number | null } {
     const counts = repo.memberLogCounts(this.db, member.id);
